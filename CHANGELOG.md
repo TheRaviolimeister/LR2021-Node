@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.8
+
+- A modem can no longer stay deaf in standby. After a restart of the ESP32 the radio is set up again and
+  reception is started; if that last command got lost on the line, the modem kept transmitting but heard
+  nothing (messages and files from other nodes never arrived). Now:
+  - App: reception is started again until the modem reports that it listens, and every 15 s the app checks
+    it (except after the "Standby" button in Radio → Tools)
+  - Node software lr2021d 1.2.2: the mailbox checks every 20 s that the modems set up by the app are
+    listening and restarts reception if one is stuck in standby (not during file jobs or a frequency scan)
+
 ## 1.7.7
 
 - App: connecting over the node, ESP32 B was started twice at the same time (once automatically with A,

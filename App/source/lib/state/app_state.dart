@@ -62,6 +62,7 @@ class ModemSlot {
   final ChannelWatch watch = ChannelWatch(); // Grundrauschen, um laute Fremdsender zu erkennen
   LoraCfg? applied; // zuletzt eingestellte LoRa-Werte (bekommt das Postfach der Node)
   bool applying = false; // wird gerade eingestellt: Sendewarteschlange wartet
+  bool holdStandby = false; // vom Nutzer per „Standby“ angehalten: nicht von selbst wieder auf Empfang
 
   bool get connected => client != null && !client!.isClosed;
   String get band => role == 'A' ? tr('HF 868') : tr('LF 433');
@@ -834,7 +835,8 @@ class NodeApp extends ChangeNotifier {
           await Future<void>.delayed(const Duration(milliseconds: 700));
         }
       }
-      await c.rxStart();
+      await _rxOn(c);
+      s.holdStandby = false;
       s.config = await c.config();
       s.applied = cfg.copy();
       _boxSettingsSoon();
@@ -879,12 +881,38 @@ class NodeApp extends ChangeNotifier {
     }
   }
 
+  /// Empfang starten und nachsehen, ob das Modem wirklich hört. Geht der Befehl auf der Leitung verloren
+  /// oder ist das Modem kurz beschäftigt, bliebe es sonst taub im Standby.
+  Future<void> _rxOn(ModemClient c) async {
+    for (var i = 0;; i++) {
+      try {
+        await c.rxStart();
+        final st = (await c.info()).radioState;
+        if (st == 2 || st == 3 || i >= 3) return; // Empfang (oder sendet gerade, danach geht es von selbst in den Empfang)
+      } on ModemError catch (e) {
+        if (i >= 3) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: e.status == -4 ? 700 : 300));
+        continue;
+      } catch (_) {
+        if (i >= 3) rethrow;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+  }
+
   Future<void> refreshStats(ModemSlot s) async {
     final c = s.client;
     if (c == null) return;
     try {
       s.stats = await c.stats();
       s.info = await c.info();
+      final i = s.info!;
+      if (i.radioOk && i.radioState == 1 && !s.holdStandby && !s.applying && !s.transmitting && !s._txRunning &&
+          s.kind != TransportKind.demo) {
+        // hängt im Standby (z. B. ging „Empfang starten“ nach einem Neustart verloren): sonst taub, ohne dass es auffällt
+        await c.rxStart();
+        _log(s.role, LogKind.warn, tr('Modem stand auf Standby – Empfang wieder gestartet'));
+      }
       if (s.fe != null) s.fe = await c.fe() ?? s.fe;
       notifyListeners();
     } catch (_) {}
@@ -1696,7 +1724,7 @@ class NodeApp extends ChangeNotifier {
     }
     try {
       await c.setLora(cfg);
-      await c.rxStart();
+      await _rxOn(c);
       s.loud = on;
       try {
         s.config = await c.config();
@@ -1883,7 +1911,7 @@ class NodeApp extends ChangeNotifier {
         ..powerDbm = 0); // Frequenzsprung >= 20 MHz: Empfangsteil wird kalibriert
     } catch (_) {}
     await c.setLora(t);
-    await c.rxStart();
+    await _rxOn(c);
     s.on24 = true;
     try {
       s.config = await c.config();

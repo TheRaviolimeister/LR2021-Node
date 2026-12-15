@@ -626,11 +626,17 @@ class _ActionsBox extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
           OutlinedButton.icon(
-              onPressed: () => _do(context, tr('Empfang gestartet'), (c) => c.rxStart()),
+              onPressed: () => _do(context, tr('Empfang gestartet'), (c) {
+                s.holdStandby = false;
+                return c.rxStart();
+              }),
               icon: const Icon(Icons.hearing, size: 18),
               label: Text(tr('Empfang'))),
           OutlinedButton.icon(
-              onPressed: () => _do(context, tr('Standby'), (c) => c.standby()),
+              onPressed: () => _do(context, tr('Standby'), (c) {
+                s.holdStandby = true;
+                return c.standby();
+              }),
               icon: const Icon(Icons.pause_circle_outline, size: 18),
               label: Text(tr('Standby'))),
           OutlinedButton.icon(

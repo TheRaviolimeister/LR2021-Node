@@ -383,6 +383,7 @@ class Mailbox:
         self.clients = []
         self.scanning = set()
         self.scan_result = self._load_json("scan.json")
+        self.busy = set()              # Rollen, auf denen gerade ein Auftrag läuft
         self.modems = {}
         for role, link in hub.links.items():
             m = NodeModem(TapPort(link))
@@ -398,6 +399,7 @@ class Mailbox:
             threading.Thread(target=self._worker, args=(role,), daemon=True).start()
         threading.Thread(target=self._serve_tcp, args=(port,), daemon=True).start()
         threading.Thread(target=self._housekeeping, daemon=True).start()
+        threading.Thread(target=self._rx_guard, daemon=True).start()
         log.info("Postfach bereit (%d gespeicherte Pakete, Steuerkanal TCP %d)", self.rx_lines, port)
 
     def status(self):
@@ -686,10 +688,14 @@ class Mailbox:
                 self._drain(role, block=0.2)
                 job = self._next_job(role)
                 if job:
-                    if job.kind == "file":
-                        self._run_file(job)
-                    elif job.kind == "scan":
-                        self._run_scan(job)
+                    self.busy.add(role)
+                    try:
+                        if job.kind == "file":
+                            self._run_file(job)
+                        elif job.kind == "scan":
+                            self._run_scan(job)
+                    finally:
+                        self.busy.discard(role)
             except Exception:
                 log.exception("Postfach: Auftrag auf %s", role)
                 time.sleep(1)
@@ -1032,6 +1038,36 @@ class Mailbox:
         self._finish_job(job, "fertig" if not job.cancelled else "abgebrochen",
                          "%d Durchgänge, ruhigste Frequenz %.4f MHz" % (sweeps, res["quiet"][0]["mhz"])
                          if res["quiet"] else "%d Durchgänge" % sweeps)
+
+    # ---------------------------------------------------------------- Empfang überwachen
+    def _rx_guard(self, period=20.0):
+        """Ein Modem, das die App (oder das Postfach) auf Empfang gestellt hat, darf nicht still im Standby hängen
+        bleiben – z. B. wenn nach einem ESP32-Neustart der Befehl „Empfang starten“ auf der Leitung verloren ging.
+        Erst wenn es zweimal hintereinander (≥ 20 s) im Standby steht, wird der Empfang wieder gestartet."""
+        seen = {}
+        while True:
+            time.sleep(period)
+            for role, m in self.modems.items():
+                if role in self.busy or role in self.scanning or not (self.settings.get("radio") or {}).get(role):
+                    seen.pop(role, None)
+                    continue
+                try:
+                    info = m.info()
+                except Exception:
+                    seen.pop(role, None)
+                    continue
+                if not info.get("radio_ok") or info.get("radio_state") != "standby":
+                    seen.pop(role, None)
+                    continue
+                if not seen.get(role):
+                    seen[role] = True
+                    continue
+                seen.pop(role, None)
+                try:
+                    m.rx_start()
+                    log.warning("ESP32 %s stand im Standby – Empfang wieder gestartet", role)
+                except Exception as e:
+                    log.warning("ESP32 %s: Empfang starten fehlgeschlagen: %s", role, e)
 
     # ---------------------------------------------------------------- Aufräumen
     def _housekeeping(self):

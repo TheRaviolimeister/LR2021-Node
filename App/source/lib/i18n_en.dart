@@ -876,4 +876,5 @@ const Map<String, String> enTexts = {
   'Kommt mit, sobald die Node oben bei ESP32 A verbunden wird.': 'Comes along as soon as the node is connected above at ESP32 A.',
   'Bluetooth-Berechtigung „Geräte in der Nähe“ fehlt – bitte erlauben (Android-Einstellungen → Apps → LR2021 Node → Berechtigungen).':
       'Bluetooth permission “Nearby devices” is missing – please allow it (Android settings → Apps → LR2021 Node → Permissions).',
+  'Modem stand auf Standby – Empfang wieder gestartet': 'Modem was in standby – reception restarted',
 };
