@@ -41,6 +41,7 @@ class ModemSlot {
   ModemConfig? config;
   Stats? stats;
   FeInfo? fe; // 868-MHz-Frontend (PA/LNA) der Trägerplatine, null = keins
+  String corrKey = ''; // Rolle:Chip-ID, unter der die Frequenzkorrektur dieses Modems gespeichert wird
   bool connecting = false;
   String? error;
   String status = tr('nicht verbunden');
@@ -221,6 +222,15 @@ class NodeApp extends ChangeNotifier {
     if (avg == null) return tr('Noch zu wenige Pakete gemessen.');
     final old = _corr(s);
     final neu = old + avg.round();
+    if (neu.abs() > _corrLimit(s)) {
+      // mehr als ±50 ppm kann kein Quarz abweichen – dann misst die App einen Fremdfehler (z. B. eine andere, selbst
+      // falsch eingestellte Node) und darf das nicht übernehmen
+      freqErr[s.role]!.clear();
+      final txt = tr('Frequenzkorrektur {0}: {1} kHz wäre unplausibel (Quarz höchstens ±{2} kHz) – nicht übernommen',
+          [s.band, (neu / 1000).toStringAsFixed(1), (_corrLimit(s) / 1000).toStringAsFixed(0)]);
+      _log(s.role, LogKind.warn, txt, tr('gemessen {0} kHz', [(avg / 1000).toStringAsFixed(2)]));
+      return txt;
+    }
     if (s.role == 'A') {
       settings.freqCorrA = neu;
     } else {
@@ -235,7 +245,21 @@ class NodeApp extends ChangeNotifier {
     return txt;
   }
 
-  void _trackFreqErr(ModemSlot s, RxEvent e) {
+  /// Größte glaubhafte Frequenzkorrektur (±50 ppm vom Band) in Hz.
+  int _corrLimit(ModemSlot s) => s.role == 'A' ? 45000 : 25000;
+
+  /// Kam die Aussendung von einem LR2021-Knoten? Direkt gehört: der Absender; weitergeleitet: der letzte Weiterleiter.
+  bool _lrTransmitter(MtPacket p) {
+    bool lr(int n) => (n >> 16) == 0x4C52;
+    if (p.hopsAway == 0) return lr(p.from);
+    if (p.relay == 0) return false;
+    return nodes.values.any((n) => lr(n.num) && (n.num & 0xFF) == p.relay);
+  }
+
+  /// Andere LR2021-Nodes führen ihre Frequenz evtl. selbst nach – zwei Nodes würden sich gegenseitig hochschaukeln.
+  /// Nachgeholte Pakete aus dem Postfach wurden auf einer früheren Einstellung gemessen. Beides zählt nicht.
+  void _trackFreqErr(ModemSlot s, RxEvent e, {bool lrSender = false}) {
+    if (e.replay || lrSender) return;
     if (e.snr < -7) return; // schwache Pakete messen ungenau
     final l = freqErr[s.role]!;
     l.add(e.freqErr);
@@ -334,6 +358,9 @@ class NodeApp extends ChangeNotifier {
 
   void changed({bool save = false}) {
     if (save) {
+      for (final s in slots) {
+        if (s.corrKey.isNotEmpty) settings.corrByChip[s.corrKey] = _corr(s);
+      }
       _scheduleSave();
       _boxSettingsSoon();
     }
@@ -631,10 +658,19 @@ class NodeApp extends ChangeNotifier {
     if (!info.radioOk) {
       s.error = tr('Funkchip meldet Fehler (Init-Code {0}). Lötstellen/Steckverbindung prüfen.', [info.initCode]);
     }
-    if (info.role == 'A' && settings.myNum == 0) {
-      settings.myNum = 0x4C520000 | (info.chipId & 0xFFFF);
-      _scheduleSave();
+    if (info.role == 'A') {
+      // Die Knoten-ID gehört zur Node (Chip von ESP32 A), nicht zur App: sonst sendet die App an einer anderen Node
+      // unter fremder ID, und deren Pakete werden als eigene verworfen.
+      final num = 0x4C520000 | (info.chipId & 0xFFFF);
+      if (settings.myNum != num) {
+        if (settings.myNum != 0) {
+          _log(s.role, LogKind.info, tr('Andere Node verbunden – eigene Knoten-ID jetzt {0}', [nodeIdStr(num)]));
+        }
+        settings.myNum = num;
+        _scheduleSave();
+      }
     }
+    _loadCorr(s, info);
     if (s.role == 'A') {
       settings.lastKindA = s.kind.name;
       settings.lastPortA = s.port?.id ?? '';
@@ -702,6 +738,33 @@ class NodeApp extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------------ Betriebsart
+  /// Frequenzkorrektur für das gerade verbundene Modem holen: jede Node hat ihren eigenen Quarz.
+  void _loadCorr(ModemSlot s, ModemInfo info) {
+    final key = '${s.role}:${info.chipHex}';
+    final cur = _corr(s);
+    final lim = _corrLimit(s);
+    var neu = settings.corrByChip[key];
+    if (neu == null) {
+      // ältere Versionen hatten nur einen Wert je Rolle: einmal übernehmen, wenn er glaubhaft ist
+      final first = !settings.corrByChip.keys.any((k) => k.startsWith('${s.role}:'));
+      neu = first ? cur : 0;
+    }
+    if (neu.abs() > lim) neu = 0;
+    s.corrKey = key;
+    settings.corrByChip[key] = neu;
+    freqErr[s.role]!.clear();
+    if (neu != cur) {
+      if (s.role == 'A') {
+        settings.freqCorrA = neu;
+      } else {
+        settings.freqCorrB = neu;
+      }
+      _log(s.role, LogKind.info, tr('Frequenzkorrektur für dieses Modem: {0} → {1} kHz',
+          [(cur / 1000).toStringAsFixed(1), (neu / 1000).toStringAsFixed(1)]));
+    }
+    _scheduleSave();
+  }
+
   int _corr(ModemSlot s) => s.role == 'A' ? settings.freqCorrA : settings.freqCorrB;
   int _override(ModemSlot s) => s.role == 'A' ? settings.overrideFreqA : settings.overrideFreqB;
   double antGain(ModemSlot s) => s.role == 'A' ? settings.antGainHf : settings.antGainLf;
@@ -2551,7 +2614,7 @@ class NodeApp extends ChangeNotifier {
     final me = settings.myNum;
     // Eigenes Paket wurde weitergeleitet (die Frequenz des weiterleitenden Knotens taugt auch zum Messen)
     if (p.from == me && me != 0) {
-      _trackFreqErr(s, e);
+      _trackFreqErr(s, e, lrSender: _lrTransmitter(p));
       final m = _awaitAck[p.id];
       if (m != null && (m.status == MsgStatus.sent || m.status == MsgStatus.pending)) {
         m.status = MsgStatus.relayed;
@@ -2603,7 +2666,7 @@ class NodeApp extends ChangeNotifier {
         (!hamMode(s) || (ok && (p.channelIndex ?? 0) >= settings.channels.length));
     if (mayRelay && me != 0 && p.hopLimit > 0 && p.dest != me && !p.viaMqtt) _scheduleRelay(s, e, p, dupKey);
     final n = _node(key, Net.mt, p.from, s, e, hops: p.hopsAway);
-    _trackFreqErr(s, e);
+    _trackFreqErr(s, e, lrSender: _lrTransmitter(p));
     if (!ok) return;
     final a = p.app;
     // Unbekannte Knoten: einmal nach der Visitenkarte fragen (wie die Meshtastic-Firmware)

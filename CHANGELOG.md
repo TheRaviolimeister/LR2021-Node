@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.9
+
+- Every node keeps its own identity and frequency correction. The node ID now always follows the connected
+  node (chip of ESP32 A); before, an app that had been used with one node sent with that node's ID when it was
+  connected to another one, and the first node dropped those messages as its own.
+- The frequency correction is stored per modem (chip ID), because every node has its own crystal.
+- Automatic frequency correction no longer runs away: packets fetched from the node's mailbox and packets sent
+  or relayed by other LR2021 nodes (which may correct themselves) are not measured any more, and a correction
+  beyond ±50 ppm is refused. Stored implausible values are reset.
+
 ## 1.7.8
 
 - A modem can no longer stay deaf in standby. After a restart of the ESP32 the radio is set up again and

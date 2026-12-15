@@ -877,4 +877,8 @@ const Map<String, String> enTexts = {
   'Bluetooth-Berechtigung „Geräte in der Nähe“ fehlt – bitte erlauben (Android-Einstellungen → Apps → LR2021 Node → Berechtigungen).':
       'Bluetooth permission “Nearby devices” is missing – please allow it (Android settings → Apps → LR2021 Node → Permissions).',
   'Modem stand auf Standby – Empfang wieder gestartet': 'Modem was in standby – reception restarted',
+  'Frequenzkorrektur {0}: {1} kHz wäre unplausibel (Quarz höchstens ±{2} kHz) – nicht übernommen':
+      'Frequency correction {0}: {1} kHz would be implausible (crystal at most ±{2} kHz) – not applied',
+  'Andere Node verbunden – eigene Knoten-ID jetzt {0}': 'Different node connected – own node ID is now {0}',
+  'Frequenzkorrektur für dieses Modem: {0} → {1} kHz': 'Frequency correction for this modem: {0} → {1} kHz',
 };
