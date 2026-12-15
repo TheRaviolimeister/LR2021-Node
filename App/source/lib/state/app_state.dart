@@ -197,6 +197,47 @@ class NodeApp extends ChangeNotifier {
 
   /// Wunsch an die Oberfläche, eine Seite zu öffnen (2 = Karte) und dort einen Knoten zu zeigen.
   final ValueNotifier<int?> tabRequest = ValueNotifier<int?>(null);
+
+  /// Wunsch an die Oberfläche, eine Kategorie der Einstellungen zu öffnen (Schlüssel, z. B. aus der Anleitung).
+  final ValueNotifier<String?> settingsRequest = ValueNotifier<String?>(null);
+  void openSettings(String key) {
+    settingsRequest.value = key;
+    tabRequest.value = 5;
+  }
+
+  // ------------------------------------------------------------------ Sicherheit der Node
+  /// Von der Node gemeldet: Standardpasswort noch aktiv? Neue Bluetooth-Kopplungen erlaubt? (null = nicht verbunden)
+  Map<String, dynamic>? nodeSecurity;
+  bool get defaultPassword => nodeSecurity?['default_password'] == true;
+
+  /// Ein Passwort für WLAN-Hotspot, Web-Oberfläche und Konsole der Node setzen. Gibt die Meldung zurück.
+  Future<(bool, String)> setNodePassword(String pw) async {
+    final nb = box;
+    if (nb == null || !nb.caps.contains('security')) return (false, tr('Erst mit der Node verbinden (Node-Software ab 1.4).'));
+    try {
+      final r = await nb.call('set_password', {'password': pw}, const Duration(seconds: 40));
+      final ok = r['ok'] == true;
+      if (ok) {
+        settings.nodePass = pw;
+        NodeSerialLink.password = pw;
+        nodeSecurity = await nb.call('security');
+        changed(save: true);
+      }
+      return (ok, ok ? tr('Passwort gesetzt. Der WLAN-Hotspot startet neu – danach mit dem neuen Passwort verbinden.') : '${r['meldung'] ?? r['error'] ?? '?'}');
+    } catch (e) {
+      return (false, '$e');
+    }
+  }
+
+  Future<void> setBtPairable(bool on) async {
+    final nb = box;
+    if (nb == null || !nb.caps.contains('security')) return;
+    try {
+      await nb.call('bt_pairable', {'on': on});
+      nodeSecurity = await nb.call('security');
+    } catch (_) {}
+    notifyListeners();
+  }
   String? mapFocus;
   void showOnMap(Node n) {
     mapFocus = n.key;
@@ -1427,6 +1468,10 @@ class NodeApp extends ChangeNotifier {
       // Einstellungen, die zu dieser Node gehören, liegen auf der Node: zuerst übernehmen, dann erst verbinden
       // (sonst würde die App sie gleich mit ihren eigenen Werten überschreiben)
       _applyNodeApp(nb);
+      nodeSecurity = (nb.hello['security'] as Map?)?.cast<String, dynamic>();
+      if (defaultPassword) {
+        notice(tr('Die Node nutzt noch das Standardpasswort – bitte unter Einstellungen → Sicherheit ändern.'));
+      }
       final mine = nb;
       box = mine;
       _boxSince = DateTime.now();
@@ -1457,6 +1502,7 @@ class NodeApp extends ChangeNotifier {
   Future<void> _closeBox() async {
     final nb = box;
     box = null;
+    nodeSecurity = null;
     scanJob = null;
     await nb?.close();
     notifyListeners();
@@ -1531,15 +1577,19 @@ class NodeApp extends ChangeNotifier {
     if (a.info == null) return;
     final ln = settings.longName.trim();
     final carrier = a.fe != null;
+    // Zufallsname wie bei Meshtastic: Gerätename + letzte 4 Stellen der Knoten-ID, bis man selbst einen setzt
+    final hex = (settings.myNum & 0xFFFF).toRadixString(16).padLeft(4, '0');
+    final name = '${carrier ? 'RavCom V1' : 'RavCom Proto'} $hex';
+    final auto = RegExp(r'^RavCom (V1|Proto)( [0-9a-f]{4})?$').hasMatch(ln); // automatisch vergebener Name
     final old = ln.isEmpty ||
         ln.startsWith('LR2021 Prototyp') ||
         ln == 'LR2021 Node' ||
         RegExp(r'^LR2021 [0-9A-F]{4}$').hasMatch(ln) ||
-        (ln == 'RavCom V1' && !carrier); // Standardname einer neuen App am Prototyp
-    if (!old && !force) return;
+        (auto && ln != name);
+    if ((!old && !force) || ln == name) return;
     settings
-      ..longName = carrier ? 'RavCom V1' : 'RavCom Proto'
-      ..shortName = carrier ? 'RAVC' : 'RAVP';
+      ..longName = name
+      ..shortName = hex;
     _scheduleSave();
   }
 

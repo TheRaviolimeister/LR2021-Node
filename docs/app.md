@@ -1,4 +1,4 @@
-# App “LR2021 Node”
+# App “RavCom”
 
 An app for **Android, iOS, Windows and Linux** (Flutter). Language English or German
 (Settings → Appearance and data).
@@ -40,6 +40,14 @@ connects to the node over Wi-Fi (“Network (Pi)”); USB connections are not av
 | **ESP32 USB** | a single modem directly over USB (“COM” socket) |
 | **Bluetooth (node)** | Android: pair the node once (“LR2021-xxxx”, no PIN), then everything – both modems, GPS, mailbox – runs over one Bluetooth connection; the phone's Wi-Fi and mobile data stay free |
 | **Demo** | simulated modem for trying things out |
+
+## First steps
+
+**Settings → Guide** walks through the first setup – connect, name, mode (Meshtastic / MeshCore / LR radio),
+channel, own password, position, transmit power, offline map. Blue links jump straight to the matching setting.
+A new node is called e.g. "RavCom V1 3f2a" until you give it your own name.
+**Settings → Security** sets the node password (Wi-Fi, web, console) and controls Bluetooth pairing; the app
+reminds you while the default password is still active.
 
 ## Features
 

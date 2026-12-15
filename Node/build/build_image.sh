@@ -96,6 +96,14 @@ rm -rf "$MNT/opt/lr2021"
 mkdir -p "$MNT/opt"
 cp -r "$SRC/opt/lr2021" "$MNT/opt/lr2021"
 find "$MNT/opt/lr2021" -name __pycache__ -prune -exec rm -rf {} +
+# ESP32-Firmware für das automatische Update (lr2021d spielt sie per OTA ein, sobald ein ESP32 älter ist)
+FW=$NODE/../firmware/bin
+if [ -s "$FW/lr2021_modem_A.bin" ] && [ -s "$FW/lr2021_modem_B.bin" ]; then
+  mkdir -p "$MNT/opt/lr2021/firmware"
+  cp "$FW/lr2021_modem_A.bin" "$MNT/opt/lr2021/firmware/LR2021-Modem-A.bin"
+  cp "$FW/lr2021_modem_B.bin" "$MNT/opt/lr2021/firmware/LR2021-Modem-B.bin"
+  echo "  ESP32-Firmware beigelegt"
+fi
 # netplan: Armbian-Dateien (systemd-networkd) raus, NetworkManager rein
 mkdir -p "$MNT/root/netplan-armbian"
 find "$MNT/etc/netplan" -maxdepth 1 -name '*.yaml' ! -name '10-lr2021.yaml' -exec mv {} "$MNT/root/netplan-armbian/" \; 2>/dev/null || true
@@ -133,7 +141,7 @@ setbt() {   # Schlüssel in [General] setzen (auskommentierte Vorlage ersetzen o
     sed -i "/^\[General\]/a $1 = $2" "$MC"
   fi
 }
-setbt Name LR2021-Node
+setbt Name RavCom
 setbt DiscoverableTimeout 0
 setbt PairableTimeout 0
 setbt AlwaysPairable true
@@ -338,7 +346,7 @@ for i in $(seq 1 20); do
   sleep 0.5
 done
 if [ $ok = 1 ]; then echo "  OK    /api/status:"; head -c 600 "$T/status.json"; echo; else echo "  FEHLT /api/status"; FAIL=1; fi
-chk "Web / liefert index.html" "curl -fsS http://127.0.0.1:18080/ | grep -q 'LR2021 Node'"
+chk "Web / liefert index.html" "curl -fsS http://127.0.0.1:18080/ | grep -q 'RavCom'"
 chk "POST ohne Passwort → 401" "[ \"\$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18080/api/reboot)\" = 401 ]"
 chk "TCP 12021 offen" "timeout 2 bash -c '</dev/tcp/127.0.0.1/12021'"
 kill $PID 2>/dev/null; wait $PID 2>/dev/null || true
@@ -383,6 +391,10 @@ mkdir -p "$NODE/image"
 cp --sparse=always "$IMG" "$NODE/image/$OUTNAME.img"
 xz -T0 -6 -kf "$IMG"
 mv "$IMG.xz" "$NODE/image/$OUTNAME.img.xz"
-( cd "$NODE/image" && sha256sum "$OUTNAME.img" "$OUTNAME.img.xz" > "$OUTNAME.sha256" && cat "$OUTNAME.sha256" )
+# für das RavCom-Flash-Programm (Windows entpackt gzip ohne Zusatzprogramm)
+SDNAME=RavCom-Node-SD-$DATE.img.gz
+if command -v pigz >/dev/null; then pigz -6 -c "$IMG" > "$NODE/image/$SDNAME"; else gzip -6 -c "$IMG" > "$NODE/image/$SDNAME"; fi
+( cd "$NODE/image" && sha256sum "$SDNAME" > "$SDNAME.sha256" )
+( cd "$NODE/image" && sha256sum "$OUTNAME.img" "$OUTNAME.img.xz" > "$OUTNAME.sha256" && cat "$OUTNAME.sha256" "$SDNAME.sha256" )
 ls -la "$NODE/image"
 echo; echo "BUILD FERTIG: $NODE/image/$OUTNAME.img"

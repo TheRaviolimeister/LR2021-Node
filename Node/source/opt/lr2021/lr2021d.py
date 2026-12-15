@@ -38,7 +38,7 @@ from lrmodem import build_frame, parse_frame, open_port, LrModem, load_firmware,
 from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 CONF_PATH = "/etc/lr2021/node.json"
 STATE_DIR = "/var/lib/lr2021"
 INSTALL_DIR = "/opt/lr2021"
@@ -54,6 +54,9 @@ DEFAULTS = {
     "admin_password": "lr2021node",  # für Änderungen über die Web-Oberfläche
     "ap_ssid": "",                   # leer = RavCom-<Kennung>
     "ap_psk": "lr2021node",
+    "pw_set": False,                 # True, sobald der Besitzer ein eigenes Passwort gesetzt hat
+    "bt_pairable": True,             # neue Bluetooth-Geräte dürfen sich koppeln (aus = nur bekannte)
+    "auto_esp_update": True,         # ESP32 automatisch auf die Firmware aus dem Node-Paket bringen (OTA)
     "ap_band": "bg",
     "ap_channel": 6,
     "wlan_client_ssid": "",          # bekanntes Heim-WLAN (Passwort liegt nur bei NetworkManager)
@@ -696,11 +699,25 @@ def _bt_mux_session(conn, addr):
 class BtAgent:
     """Hält bluetoothctl als Pairing-Agent am Laufen: koppeln ohne PIN, Geräte vertrauen."""
 
-    def __init__(self, name, channels, mux_channel=None):
+    def __init__(self, name, channels, mux_channel=None, pairable=True):
         self.name = name
         self.channels = channels
         self.mux_channel = mux_channel
+        self.pairable = pairable
         self.state = "aus"
+        self._cmd = None
+
+    def set_pairable(self, on):
+        """Neue Kopplungen erlauben (sichtbar) oder nur noch bekannte Geräte zulassen."""
+        self.pairable = bool(on)
+        c = self._cmd
+        if c:
+            v = "on" if self.pairable else "off"
+            try:
+                c("discoverable %s" % v)
+                c("pairable %s" % v)
+            except OSError:
+                pass
 
     def run(self):
         while True:
@@ -721,10 +738,12 @@ class BtAgent:
                     p.stdin.write((c + "\n").encode())
                     p.stdin.flush()
 
+                v = "on" if self.pairable else "off"
                 for c in ("power on", "system-alias %s" % self.name, "agent NoInputNoOutput", "default-agent",
-                          "discoverable-timeout 0", "discoverable on", "pairable-timeout 0", "pairable on"):
+                          "discoverable-timeout 0", "discoverable %s" % v, "pairable-timeout 0", "pairable %s" % v):
                     cmd(c)
-                self.state = "sichtbar als „%s“" % self.name
+                self._cmd = cmd
+                self.state = ("sichtbar als „%s“" if self.pairable else "„%s“ – nur gekoppelte Geräte") % self.name
                 # Rückfragen („Confirm passkey 123456 (yes/no):“, „Authorize service … (yes/no):“) kommen OHNE
                 # Zeilenende – deshalb stückweise lesen und im Puffer suchen, nicht zeilenweise
                 buf = ""
@@ -1011,7 +1030,7 @@ class App:
         self.hub = Hub(cfg)
         self.started = time.time()
         self.nid = node_id()
-        self.bt = BtAgent(self.name, cfg["bt_channels"], cfg["bt_mux_channel"])
+        self.bt = BtAgent(self.name, cfg["bt_channels"], cfg["bt_mux_channel"], cfg["bt_pairable"])
         self.last_action = ""
         self.box = None
 
@@ -1087,6 +1106,33 @@ class App:
             if dev == "wlan0":
                 return con if con and con != "--" else ""
         return ""
+
+    # ---- Sicherheit (aus der App über das Postfach)
+    def security(self):
+        return {"default_password": not self.cfg["pw_set"] and self.cfg["admin_password"] == DEFAULTS["admin_password"],
+                "bt_pairable": self.bt.pairable, "ssid": self.ssid}
+
+    def set_password(self, pw):
+        """Ein Passwort für alles: WLAN-Hotspot, Web-Oberfläche, Konsole/SSH (Benutzer lr2021 und root)."""
+        pw = str(pw)
+        if not (8 <= len(pw) <= 63) or any(c in pw for c in "\r\n:"):
+            return {"ok": False, "meldung": "8 bis 63 Zeichen, ohne Doppelpunkt"}
+        try:
+            r = subprocess.run(["chpasswd"], input="lr2021:%s\nroot:%s\n" % (pw, pw), text=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+            if r.returncode != 0:
+                return {"ok": False, "meldung": "Konsolen-Passwort: " + r.stdout.strip()}
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return {"ok": False, "meldung": "Konsolen-Passwort: %s" % e}
+        self.cfg.update(admin_password=pw, ap_psk=pw, pw_set=True)
+        log.info("Neues Passwort für WLAN, Web und Konsole gesetzt")
+        threading.Thread(target=self.apply_hotspot, args=(True,), daemon=True).start()
+        return {"ok": True, "meldung": "Passwort gesetzt – der Hotspot startet neu, danach mit dem neuen Passwort verbinden."}
+
+    def set_bt_pairable(self, on):
+        self.cfg.update(bt_pairable=bool(on))
+        self.bt.set_pairable(on)
+        return {"ok": True}
 
     def apply_hotspot(self, force=False):
         """Hotspot-Konfiguration neu schreiben und den Hotspot (neu) starten, wenn nötig:
@@ -1221,6 +1267,41 @@ class App:
         log.info(self.last_action)
         return {"ok": ok, "meldung": msg, "ausgabe": tail}
 
+    def auto_esp_update(self):
+        """Firmware aus dem Node-Paket (/opt/lr2021/firmware/LR2021-Modem-A|B.bin) automatisch einspielen,
+        sobald ein ESP32 mit älterer Firmware (ab 1.2.0, also per OTA erreichbar) antwortet. Pro Rolle und
+        Zielversion höchstens 2 Versuche je Dienststart, damit ein Fehler nicht zur Dauerschleife wird."""
+        tries = {}
+        time.sleep(90)                                   # erst die App/Postfach anlaufen lassen
+        while True:
+            if self.cfg["auto_esp_update"]:
+                for role in ("A", "B"):
+                    path = os.path.join(INSTALL_DIR, "firmware", "LR2021-Modem-%s.bin" % role)
+                    try:
+                        data = open(path, "rb").read()
+                        fw = load_firmware(data)
+                    except (OSError, ValueError):
+                        continue
+                    link = self.hub.links[role]
+                    if link.port is None or fw["role"] != role or role in self.hub.flashing:
+                        continue
+                    try:
+                        cur = tuple(int(x) for x in (link.info.get("fw") or "0.0.0").split("."))
+                    except ValueError:
+                        continue
+                    new = tuple(fw["version"])
+                    key = (role, new)
+                    if cur >= new or cur < OTA_MIN_VERSION or tries.get(key, 0) >= 2:
+                        continue
+                    if self.box and (role in self.box.busy or role in self.box.scanning):
+                        continue                         # Dateiauftrag/Suche läuft gerade
+                    tries[key] = tries.get(key, 0) + 1
+                    log.info("ESP32 %s: Firmware %s → %d.%d.%d (automatisch aus dem Node-Paket)",
+                             role, link.info.get("fw"), *new)
+                    r = self.flash_esp(role, data)
+                    log.info("ESP32 %s automatisch: %s", role, r.get("meldung"))
+            time.sleep(300)
+
     # ---- Update der Node-Software
     def apply_update(self, data):
         out = install_update(data)
@@ -1237,6 +1318,7 @@ class App:
         try:
             self.box = Mailbox(self.hub, self.cfg)
             self.box.node_id = self.nid
+            self.box.node = self
             self.box.start(self.cfg["tcp_port_box"])
         except Exception:
             log.exception("Postfach startet nicht")
@@ -1246,6 +1328,7 @@ class App:
                 threading.Thread(target=bt_frontend, args=(self.hub, target, int(ch)), daemon=True).start()
             if self.cfg["bt_mux_channel"]:
                 threading.Thread(target=bt_mux_frontend, args=(int(self.cfg["bt_mux_channel"]),), daemon=True).start()
+        threading.Thread(target=self.auto_esp_update, daemon=True).start()
         if shutil.which("nmcli"):
             threading.Thread(target=self.start_wlan, daemon=True).start()
             threading.Thread(target=self.wlan_watchdog, daemon=True).start()

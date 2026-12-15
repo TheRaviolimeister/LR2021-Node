@@ -242,12 +242,19 @@ jobs:
           path: LR2021-Modem-*.bin
 
   node:
-    needs: version
+    needs: [version, firmware]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: Node/source/opt/lr2021/firmware
       - name: Node update package
         run: |
+          ls -l Node/source/opt/lr2021/firmware
+          test -s Node/source/opt/lr2021/firmware/LR2021-Modem-A.bin
+          test -s Node/source/opt/lr2021/firmware/LR2021-Modem-B.bin
           cd Node/source
           tar -czf "../../LR2021-Node-update-${{ needs.version.outputs.v }}.tar.gz" \
             --exclude __pycache__ --exclude '*.pyc' \
@@ -277,6 +284,11 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      - name: Flash tool (Windows)
+        run: |
+          cp NOTICE LICENSE flasher/
+          (cd flasher && zip -q -r ../out/RavCom-Flasher.zip RavCom-Flasher.bat ravcom_flasher.ps1 NOTICE LICENSE)
+          unzip -l out/RavCom-Flasher.zip
       - name: AltStore / SideStore source
         run: |
           v=${{ needs.version.outputs.v }}
@@ -325,7 +337,7 @@ jobs:
         run: |
           v=${{ needs.version.outputs.v }}
           awk -v v="$v" '$0 ~ "^## "v"( |$)" {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md || true
-          [ -s notes.md ] || echo "LR2021 Node $v" > notes.md
+          [ -s notes.md ] || echo "RavCom $v" > notes.md
       - name: Mirror in branch dist (used when the GitHub API or release downloads are down)
         run: |
           v=${{ needs.version.outputs.v }}
@@ -363,6 +375,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.version.outputs.v }}
-          name: LR2021 Node ${{ needs.version.outputs.v }}
+          name: RavCom ${{ needs.version.outputs.v }}
           body_path: notes.md
           files: out/*

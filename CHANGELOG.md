@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.9.0
+
+- **Licence:** from this version on RavCom is free for **noncommercial** use – build it, change it and reuse parts
+  of it, with attribution ("RavCom by Raviolimeister"). Software: PolyForm Noncommercial 1.0.0, hardware
+  documentation: CC BY-NC-SA 4.0. Selling needs permission. Disclaimer added (no warranty; radio regulations
+  are the operator's responsibility). See NOTICE.
+- **Guide in the app:** Settings → Guide shows the first steps (connect, name, mode, channel, password, position,
+  power, offline map) with blue links that jump straight to the matching setting.
+- **Easy first setup:** a new node gets a random name like "RavCom V1 3f2a" until you set your own.
+- **Security:** Settings → Security sets one password for the node's Wi-Fi hotspot, web interface and console, and
+  can stop new Bluetooth pairings. The app reminds you while the default password is still active. Forgot it?
+  Rewrite the SD card.
+- **RavCom Flasher** (Windows, `RavCom-Flasher.zip` in the release): writes the node SD card or flashes ESP32 A
+  (868 MHz) / ESP32 B (433 MHz), always with the newest release, verified by checksum.
+- **Node 1.4.0:** the node package now contains the ESP32 firmware; the node updates both modems automatically
+  over the radio link when they run older firmware (1.2.0 or later).
+
 ## 1.8.1
 
 - The project is now called **RavCom**. The app is named "RavCom", the node announces itself as "RavCom V1"

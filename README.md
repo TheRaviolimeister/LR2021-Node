@@ -37,14 +37,25 @@ carrier PCB (ready to order): [hardware/carrier](hardware/carrier/README.md)
 ## Download
 
 Ready-to-use builds are in the [releases](../../releases/latest): app for Android, iOS, Windows and Linux,
-both modem firmwares and the node update package. The app updates itself from there.
+both modem firmwares, the node update package, the SD card image and the **RavCom Flasher** for Windows.
+The app updates itself from there, the node updates its ESP32 modems by itself.
+
+## Quick start
+
+1. Download **RavCom-Flasher.zip** from the [latest release](https://github.com/TheRaviolimeister/LR2021-Node/releases/latest),
+   unpack it and start `RavCom-Flasher.bat` (Windows asks for administrator rights).
+2. Choose **Orange Pi – SD card**, pick the card, press *Flash*. The newest node software is downloaded and verified.
+3. New ESP32 boards only: choose **ESP32 A – 868 MHz** or **ESP32 B – 433 MHz**, plug the USB cable into the
+   DevKit's "COM"/"UART" socket, pick the COM port, press *Flash*. Later updates are done by the node itself.
+4. Install the app, connect to the node (Bluetooth or Wi-Fi "RavCom-xxxx", default password `lr2021node`) and open
+   **Settings → Guide**. Set your own password under **Settings → Security**.
 
 ## Building a node
 
-1. Get the parts ([part list](docs/hardware/parts-list.md)) and wire them ([assembly](docs/hardware/assembly.md)).
-2. Flash `LR2021-Modem-A.bin` to ESP32 A and `LR2021-Modem-B.bin` to ESP32 B ([firmware](docs/firmware.md)).
-3. Build and write the SD card image ([node](docs/node.md)).
-4. Install the app, connect to the node's Wi-Fi `LR2021-xxxx` and pick “Network (Pi)” ([app](docs/app.md)).
+1. Get the parts ([part list](docs/hardware/parts-list.md)) and wire them ([assembly](docs/hardware/assembly.md)),
+   or use the [carrier PCB](hardware/carrier/README.md).
+2. Flash the SD card and the ESP32 modems with the **RavCom Flasher** (see *Quick start*).
+3. Install the app and follow **Settings → Guide** ([app](docs/app.md)).
 
 Transmitting on 70 cm with full power and the own LR protocol requires an amateur radio licence.
 The app enforces the legal power limits for the license-free bands.
@@ -62,9 +73,19 @@ The app enforces the legal power limits for the license-free bands.
 
 ## License
 
-- Software and firmware: **GPL-3.0** ([LICENSE](LICENSE))
-- Hardware documentation (wiring, part list, plans): **CERN-OHL-S-2.0** ([LICENSE-HARDWARE](LICENSE-HARDWARE))
-- **Attribution required:** see [NOTICE](NOTICE).
+**Free for noncommercial use – build it, change it, reuse parts of it. Selling needs permission.**
+
+- Software, firmware and app: **PolyForm Noncommercial 1.0.0** ([LICENSE](LICENSE))
+- Hardware documentation and PCB files: **CC BY-NC-SA 4.0** ([LICENSE-HARDWARE](LICENSE-HARDWARE))
+- **Attribution required:** "RavCom by Raviolimeister (RAV1805)" with a link to this project – see [NOTICE](NOTICE).
+- "RavCom" is the name of this project; derived versions must use their own name ("based on RavCom" is fine).
+- Versions up to 1.8.1 were released under GPL-3.0 / CERN-OHL-S-2.0 and keep that licence.
+
+## Disclaimer
+
+RavCom is a private hobby project, provided **as is, without any warranty or liability**. If you build or run a
+node, you are responsible for following the radio regulations of your country (frequencies, power, duty
+cycle, encryption). Transmitting on 70 cm / 13 cm needs an amateur radio licence and callsign. See [NOTICE](NOTICE).
 
 © 2026 Raviolimeister (RAV1805)
 

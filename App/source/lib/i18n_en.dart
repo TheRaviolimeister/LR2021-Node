@@ -896,4 +896,108 @@ const Map<String, String> enTexts = {
       'Older messages and files are deleted right away – in the app and on the connected node.',
   'Gilt für alle Chats, Bilder, Videos, Sprachnachrichten und Dateien – in der App und auf der Node. Einstellungen der Node (Namen, Funkwerte, Korrektur) speichert die Node selbst.':
       'Applies to all chats, pictures, videos, voice messages and files – in the app and on the node. Settings of the node (names, radio values, correction) are stored by the node itself.',
+  'Anleitung':
+      'Guide',
+  'Erste Schritte – hier anfangen':
+      'First steps – start here',
+  'Sicherheit':
+      'Security',
+  'Passwort und Bluetooth der Node':
+      'Password and Bluetooth of the node',
+  'Standardpasswort aktiv – bitte ändern':
+      'Default password active – please change',
+  'eigenes Passwort gesetzt':
+      'own password set',
+  'Erste Schritte':
+      'First steps',
+  'So ist deine RavCom-Node in wenigen Minuten bereit. Die blauen Links springen direkt zur passenden Einstellung.':
+      'Your RavCom node is ready in a few minutes. The blue links jump straight to the matching setting.',
+  'Mit der Node verbinden':
+      'Connect to the node',
+  'Node einschalten. Handy: Bluetooth „RavCom-xxxx“ koppeln oder WLAN „RavCom-xxxx“ (Passwort lr2021node). PC: USB-Kabel an die Konsolen-Buchse. Dann auf der Funk-Seite „Node verbinden“.':
+      'Switch the node on. Phone: pair Bluetooth "RavCom-xxxx" or join Wi-Fi "RavCom-xxxx" (password lr2021node). PC: USB cable to the console socket. Then tap "Connect node" on the Radio page.',
+  'Funk-Seite öffnen':
+      'Open the Radio page',
+  'Verbindungsart einstellen':
+      'Choose the connection type',
+  'Namen festlegen':
+      'Set your name',
+  'Am Anfang heißt die Node zufällig, z. B. „RavCom V1 3f2a“. Gib ihr einen eigenen langen und kurzen Namen (max. 4 Zeichen) – so sehen dich die anderen.':
+      'At first the node has a random name, e.g. "RavCom V1 3f2a". Give it your own long and short name (max. 4 characters) – that is how others see you.',
+  'Namen ändern':
+      'Change name',
+  'Betriebsart wählen':
+      'Choose the mode',
+  'Für jedes Funkmodem: Meshtastic (größtes Netz, 868/433 MHz), MeshCore (nur mithören) oder LR-Funk (eigenes Protokoll für Texte, Bilder und Dateien, 70 cm). Einstellbar auf der Funk-Seite unter „Betriebsart“.':
+      'For each radio modem: Meshtastic (largest network, 868/433 MHz), MeshCore (listen only) or LR radio (own protocol for texts, pictures and files, 70 cm). Set it on the Radio page under "Mode".',
+  'Betriebsart einstellen':
+      'Set the mode',
+  'Kanal wählen':
+      'Choose a channel',
+  'Meshtastic: Standard ist „LongFast“ – damit erreichst du die meisten Nodes. Eigene Kanäle mit Schlüssel kannst du hinzufügen oder per Link übernehmen.':
+      'Meshtastic: the default is "LongFast" – it reaches the most nodes. You can add your own channels with a key or import them from a link.',
+  'Kanäle und Voreinstellung':
+      'Channels and preset',
+  'Eigenes Passwort setzen':
+      'Set your own password',
+  'Die Node startet mit dem Standardpasswort lr2021node. Setze ein eigenes – es gilt dann für WLAN, Web-Oberfläche und Konsole. Vergessen? SD-Karte mit dem Flash-Programm neu schreiben.':
+      'The node starts with the default password lr2021node. Set your own – it then applies to Wi-Fi, web interface and console. Forgotten? Rewrite the SD card with the flash tool.',
+  'Passwort ändern':
+      'Change password',
+  'Mit GPS-Modul kommt die Position von der Node, sonst vom Handy. Lege fest, ob und wie genau du sie teilst.':
+      'With a GPS module the position comes from the node, otherwise from the phone. Choose whether and how precisely you share it.',
+  'Position einstellen':
+      'Set up position',
+  'Die App hält die gesetzlichen Grenzen automatisch ein. Funkamateure tragen ihr Rufzeichen ein und schalten die Lizenz frei – nur dann ist auf 70 cm/13 cm mehr Leistung erlaubt. Die Quarzkorrektur misst die App selbst.':
+      'The app keeps to the legal limits automatically. Radio amateurs enter their callsign and enable the licence – only then is more power allowed on 70 cm/13 cm. The app measures the crystal correction by itself.',
+  'Funk und Leistung':
+      'Radio and power',
+  'Karte offline speichern':
+      'Save the map offline',
+  'Lade die Karte deiner Gegend herunter, dann geht sie auch ohne Internet.':
+      'Download the map of your area, then it also works without internet.',
+  'Karte einstellen':
+      'Map settings',
+  'Loslegen':
+      'Get going',
+  'Im Chat schreiben, Bilder und Sprachnachrichten über LR-Funk schicken, Knoten auf Karte und Radar finden.':
+      'Write in the chat, send pictures and voice messages over LR radio, find nodes on the map and radar.',
+  'Chat öffnen':
+      'Open chat',
+  'Knoten ansehen':
+      'View nodes',
+  'Hinweis: RavCom ist ein privates Hobbyprojekt ohne Gewähr. Wer sendet, ist selbst für die Einhaltung der Funkvorschriften verantwortlich.':
+      'Note: RavCom is a private hobby project without warranty. Whoever transmits is responsible for following the radio regulations.',
+  '8 bis 63 Zeichen, ohne Doppelpunkt.':
+      '8 to 63 characters, no colon.',
+  'Die beiden Eingaben sind verschieden.':
+      'The two entries differ.',
+  'Sicherheit der Node':
+      'Node security',
+  'Erst mit der Node verbinden (Funk → Node verbinden), dann lassen sich Passwort und Bluetooth hier einstellen.':
+      'Connect to the node first (Radio → Connect node), then password and Bluetooth can be set here.',
+  'Die Node nutzt noch das Standardpasswort lr2021node. Jeder in Reichweite kann sich damit ins WLAN der Node einwählen.':
+      'The node still uses the default password lr2021node. Anyone in range can join the node\'s Wi-Fi with it.',
+  'Eigenes Passwort ist gesetzt.':
+      'Your own password is set.',
+  'Neues Passwort (8–63 Zeichen)':
+      'New password (8–63 characters)',
+  'Passwort wiederholen':
+      'Repeat password',
+  'Gilt für den WLAN-Hotspot, die Web-Oberfläche und die Konsole (Benutzer lr2021 und root). Der Hotspot startet danach neu.':
+      'Applies to the Wi-Fi hotspot, the web interface and the console (users lr2021 and root). The hotspot restarts afterwards.',
+  'Passwort setzen':
+      'Set password',
+  'Neue Bluetooth-Geräte dürfen koppeln':
+      'New Bluetooth devices may pair',
+  'Aus: Die Node ist nicht mehr sichtbar, nur schon gekoppelte Handys verbinden sich.':
+      'Off: the node is no longer visible, only phones already paired can connect.',
+  'Passwort vergessen? SD-Karte mit dem RavCom-Flash-Programm neu schreiben – danach gilt wieder lr2021node.':
+      'Forgot the password? Rewrite the SD card with the RavCom flash tool – afterwards lr2021node applies again.',
+  'Erst mit der Node verbinden (Node-Software ab 1.4).':
+      'Connect to the node first (node software 1.4 or later).',
+  'Passwort gesetzt. Der WLAN-Hotspot startet neu – danach mit dem neuen Passwort verbinden.':
+      'Password set. The Wi-Fi hotspot restarts – then connect with the new password.',
+  'Die Node nutzt noch das Standardpasswort – bitte unter Einstellungen → Sicherheit ändern.':
+      'The node still uses the default password – please change it under Settings → Security.',
 };

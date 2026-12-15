@@ -97,3 +97,8 @@ Other ESP32 pins: GPIO1 = RX from the Pi, GPIO2 = TX to the Pi, GPIO48 = RGB LED
 - RGB LED permanently red: the LR2021 does not respond → check the SPI lines, BUSY, RESET and 3.3 V.
 - The node's web interface (`http://10.42.0.1` in the node's Wi-Fi) shows both modems as connected
   and the GPS.
+
+---
+
+**RavCom by Raviolimeister (RAV1805)** · Licence: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) – free for noncommercial use with attribution, selling boards or kits needs permission (see [NOTICE](../../NOTICE)).
+Provided as is, without warranty or liability; building and operating a node is at your own risk.

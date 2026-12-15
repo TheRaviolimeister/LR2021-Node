@@ -62,3 +62,8 @@ order the PCB with SMD assembly, then solder the headers and connectors listed i
 
 Soldering iron (fine tip), solder, multimeter, side cutters. For the software a PC with Windows (or
 Linux) and – only for building the SD card image – WSL2 with Ubuntu.
+
+---
+
+**RavCom by Raviolimeister (RAV1805)** · Licence: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) – free for noncommercial use with attribution, selling boards or kits needs permission (see [NOTICE](../../NOTICE)).
+Provided as is, without warranty or liability; building and operating a node is at your own risk.

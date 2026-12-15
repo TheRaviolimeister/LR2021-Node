@@ -44,7 +44,7 @@ void main() {
     final kA = pkiSharedKey(aPriv, bPub);
     final kB = pkiSharedKey(bPriv, aPub);
     expect(kA, kB);
-    const from = 0x4C528428, to = 0x12345678;
+    const from = 0x4C520001, to = 0x12345678;
     final raw = buildMtPacket(
       from: from,
       id: 0x1A2B3C4D,
@@ -69,7 +69,7 @@ void main() {
 
   test('Visitenkarte enthält öffentlichen Schlüssel', () {
     final (_, pub) = pkiNewKeyPair();
-    final d = decodeApp(Port.nodeinfo, userPayload(0x4C528428, 'Test', 'T', publicKey: pub));
+    final d = decodeApp(Port.nodeinfo, userPayload(0x4C520001, 'Test', 'T', publicKey: pub));
     expect(d['pubkey'], pub);
   });
 

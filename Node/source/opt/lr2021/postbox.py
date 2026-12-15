@@ -371,6 +371,7 @@ class Mailbox:
     def __init__(self, hub, cfg, box_dir=BOX_DIR):
         self.hub, self.cfg, self.dir = hub, cfg, box_dir
         self.node_id = ""              # setzt lr2021d (Kennung der Node, z. B. 6AEC)
+        self.node = None               # setzt lr2021d (Passwort, Bluetooth); None im Test
         os.makedirs(os.path.join(box_dir, "files"), exist_ok=True)
         os.makedirs(os.path.join(box_dir, "jobs"), exist_ok=True)
         self.lock = threading.RLock()
@@ -1260,15 +1261,26 @@ class Mailbox:
     def handle(self, req):
         op = req.get("op")
         if op == "hello":
-            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app"], "head": self.last_id,
+            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app", "security"], "head": self.last_id,
                     "own_head": self.own_last, "node": self.node_id,
                     "settings": self.settings, "jobs": [j.public() for j in self.jobs],
-                    "scan": self.scan_result, "status": self.status()}
+                    "scan": self.scan_result, "status": self.status(),
+                    "security": self.node.security() if self.node else None}
         if op == "settings":
             st = self.update_settings(req.get("settings") or {})
             if "keep_days" in (req.get("settings") or {}):
                 threading.Thread(target=self.prune, daemon=True).start()
             return {"settings": st}
+        if op == "security":
+            return self.node.security() if self.node else {"default_password": False}
+        if op == "set_password":
+            if not self.node:
+                return {"ok": False, "meldung": "nicht verfügbar"}
+            return self.node.set_password(req.get("password", ""))
+        if op == "bt_pairable":
+            if not self.node:
+                return {"ok": False}
+            return self.node.set_bt_pairable(req.get("on", True))
         if op == "own":
             return {"id": self.add_own(req.get("msg"), req.get("data"))}
         if op == "own_sync":

@@ -5,17 +5,21 @@ two radio modems, the GPS, Wi-Fi, Bluetooth and USB and makes everything availab
 
 ## First start
 
+0. Write the SD card with the **RavCom Flasher** (Windows, `RavCom-Flasher.zip` in the release): choose
+   "Orange Pi – SD card", pick the card, *Flash*. It downloads the newest image and verifies the card.
 1. Insert the SD card and connect power. The first start takes 2–4 minutes.
-2. The node gets a 4-character ID (e.g. `1A2B`): Wi-Fi `LR2021-1A2B`, hostname `lr2021-1a2b.local`.
+2. The node gets a 4-character ID (e.g. `1A2B`): Wi-Fi and Bluetooth `RavCom-1A2B`, hostname `lr2021-1a2b.local`.
+3. The node brings both ESP32 modems to the firmware that came with the node software (over the radio link,
+   for modems with firmware 1.2.0 or later). Brand-new ESP32 boards are flashed once with the flasher over USB.
 
 ## Connecting
 
 | Way | Address | Note |
 |---|---|---|
-| Node Wi-Fi hotspot | `10.42.0.1` | network `LR2021-xxxx`, password `lr2021node` |
+| Node Wi-Fi hotspot | `10.42.0.1` | network `RavCom-xxxx`, password `lr2021node` |
 | Home Wi-Fi | via mDNS `lr2021-xxxx.local` | enter it in the web interface |
 | USB-C to a PC (data cable) | `192.168.7.1` | network + serial console |
-| Bluetooth | `LR2021-xxxx`, no PIN | the app (Android) connects to the serial port profile (SPP): everything over one connection |
+| Bluetooth | `RavCom-xxxx`, no PIN | the app (Android) connects to the serial port profile (SPP): everything over one connection |
 | CP2102 (serial console) | COM port, 115200 | login console; the app uses it as “node cable” |
 
 ## Services and ports
@@ -54,6 +58,10 @@ own) can still be reached by number.
 - After a restart of an ESP32 the node sets the radio values the app used last.
 
 ## Credentials (please change after the first start)
+
+Set your own password in the app under **Settings → Security**: one password for the Wi-Fi hotspot, the web
+interface and the console (users `lr2021` and `root`). There you can also stop new Bluetooth pairings.
+Forgot the password? Rewrite the SD card with the flasher – the defaults below apply again.
 
 | What | Default |
 |---|---|

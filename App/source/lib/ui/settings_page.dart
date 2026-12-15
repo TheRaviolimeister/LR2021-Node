@@ -38,6 +38,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
+    app.settingsRequest.removeListener(_onSettingsRequest);
     for (final c in [_long, _short, _call, _lat, _lon, _alt, _pi, _quick, _link]) {
       c.dispose();
     }
@@ -45,6 +46,23 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _save() => app.changed(save: true);
+
+  // Direktlinks (Anleitung, Hinweise): app.openSettings('schlüssel') öffnet hier die Kategorie
+  String? _pendingKey;
+  @override
+  void initState() {
+    super.initState();
+    _pendingKey = app.settingsRequest.value;
+    app.settingsRequest.value = null;
+    app.settingsRequest.addListener(_onSettingsRequest);
+  }
+
+  void _onSettingsRequest() {
+    final k = app.settingsRequest.value;
+    if (k == null) return;
+    app.settingsRequest.value = null;
+    if (mounted) setState(() => _pendingKey = k);
+  }
 
   double? _num(String s) => double.tryParse(s.trim().replaceAll(',', '.'));
 
@@ -619,6 +637,8 @@ class _SettingsPageState extends State<SettingsPage> {
       const _FreqCorrSection(), // 9
       const _MapSettingsSection(), // 10
       const _UpdateSection(), // 11
+      const _GuideSection(), // 12
+      const _SecuritySection(), // 13
     ];
   }
 
@@ -627,22 +647,26 @@ class _SettingsPageState extends State<SettingsPage> {
   List<_Cat> get _cats {
     final st = app.settings;
     return [
+      _Cat(Icons.menu_book_outlined, tr('Anleitung'), tr('Erste Schritte – hier anfangen'), [12], key: 'guide'),
       _Cat(Icons.person_outline, tr('Mein Knoten'),
-          '${st.longName}${st.callsign.isNotEmpty ? ' · ${st.callsign}' : ''} · ${st.myNum == 0 ? tr('ID folgt') : nodeIdStr(st.myNum)}', [0]),
+          '${st.longName}${st.callsign.isNotEmpty ? ' · ${st.callsign}' : ''} · ${st.myNum == 0 ? tr('ID folgt') : nodeIdStr(st.myNum)}', [0], key: 'node'),
       _Cat(Icons.forum_outlined, tr('Meshtastic'),
-          tr('{0} Kanal/Kanäle · {1} · Rolle {2}', [st.channels.length, mtPresets[st.mtPreset].name, st.mtRole]), [1]),
+          tr('{0} Kanal/Kanäle · {1} · Rolle {2}', [st.channels.length, mtPresets[st.mtPreset].name, st.mtRole]), [1], key: 'mesh'),
       _Cat(Icons.settings_input_antenna, tr('Funk und Sendeleistung'),
           tr('{0}{1} · Korrektur {2} / {3} kHz', [st.powerAuto ? tr('Leistung automatisch') : tr('Leistung von Hand'), st.licensed ? tr(' · Lizenz') : '', (st.freqCorrA / 1000).toStringAsFixed(1), (st.freqCorrB / 1000).toStringAsFixed(1)]),
-          [2, 9]),
-      _Cat(Icons.my_location, tr('Position und GPS'), '${app.gpsStatus}${st.sharePosition ? tr(' · wird geteilt') : ''}', [3]),
-      _Cat(Icons.cell_tower, tr('LR-Funk 70 cm'), st.lrBeaconMin > 0 ? tr('Bake alle {0} min', [st.lrBeaconMin]) : tr('Bake aus'), [4]),
-      _Cat(Icons.chat_outlined, tr('Chat'), st.sound ? tr('Ton an') : tr('Ton aus'), [5]),
-      _Cat(Icons.map_outlined, tr('Karte und Offline'), tr('{0} · Namen {1}', [st.mapOffline ? 'offline' : 'online', st.mapNames ? 'an' : 'aus']), [10, 6]),
-      _Cat(Icons.lan_outlined, tr('Verbindung'), 'Pi ${st.piHost}${st.autoConnect ? tr(' · automatisch') : ''}', [7]),
-      _Cat(Icons.palette_outlined, tr('Darstellung und Daten'), '${st.lang == 'de' ? 'Deutsch' : 'English'} · ${[tr('System'), tr('Hell'), tr('Dunkel')][st.theme.clamp(0, 2)]}', [8]),
+          [2, 9], key: 'radio'),
+      _Cat(Icons.my_location, tr('Position und GPS'), '${app.gpsStatus}${st.sharePosition ? tr(' · wird geteilt') : ''}', [3], key: 'gps'),
+      _Cat(Icons.cell_tower, tr('LR-Funk 70 cm'), st.lrBeaconMin > 0 ? tr('Bake alle {0} min', [st.lrBeaconMin]) : tr('Bake aus'), [4], key: 'lr'),
+      _Cat(Icons.chat_outlined, tr('Chat'), st.sound ? tr('Ton an') : tr('Ton aus'), [5], key: 'chat'),
+      _Cat(Icons.map_outlined, tr('Karte und Offline'), tr('{0} · Namen {1}', [st.mapOffline ? 'offline' : 'online', st.mapNames ? 'an' : 'aus']), [10, 6], key: 'map'),
+      _Cat(Icons.lan_outlined, tr('Verbindung'), 'Pi ${st.piHost}${st.autoConnect ? tr(' · automatisch') : ''}', [7], key: 'conn'),
+      _Cat(Icons.lock_outline, tr('Sicherheit'),
+          app.nodeSecurity == null ? tr('Passwort und Bluetooth der Node') : (app.defaultPassword ? tr('Standardpasswort aktiv – bitte ändern') : tr('eigenes Passwort gesetzt')),
+          [13], key: 'security'),
+      _Cat(Icons.palette_outlined, tr('Darstellung und Daten'), '${st.lang == 'de' ? 'Deutsch' : 'English'} · ${[tr('System'), tr('Hell'), tr('Dunkel')][st.theme.clamp(0, 2)]}', [8], key: 'look'),
       _Cat(Icons.system_update_outlined, tr('App-Update'),
           '${tr('Version {0}', [appVersion])}${updater.available != null ? ' · ${tr('Version {0} ist verfügbar.', [updater.available!.version])}' : ''}',
-          [11]),
+          [11], key: 'update'),
     ];
   }
 
@@ -679,6 +703,12 @@ class _SettingsPageState extends State<SettingsPage> {
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 900;
       final cats = _cats;
+      final pk = _pendingKey;
+      if (pk != null) {
+        _pendingKey = null;
+        final i = cats.indexWhere((c) => c.key == pk);
+        if (i >= 0) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _open(context, i, wide) : null);
+      }
       final list = ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
@@ -697,7 +727,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(tr('RavCom App {0} · Modem-Protokoll v1', [appVersion]), style: mono(context, size: 11.5, color: rc.muted)),
               const SizedBox(height: 2),
-              SelectableText('RavCom by Raviolimeister (RAV1805) · GPL-3.0 · github.com/$updateRepo',
+              SelectableText('RavCom by Raviolimeister (RAV1805) · PolyForm Noncommercial 1.0.0 · github.com/$updateRepo',
                   style: TextStyle(fontSize: 11.5, color: rc.muted)),
             ]),
           ),
@@ -716,9 +746,208 @@ class _SettingsPageState extends State<SettingsPage> {
 
 class _Cat {
   final IconData icon;
-  final String title, summary;
+  final String title, summary, key;
   final List<int> sections;
-  const _Cat(this.icon, this.title, this.summary, this.sections);
+  const _Cat(this.icon, this.title, this.summary, this.sections, {this.key = ''});
+}
+
+/// Blau hervorgehobener Direktlink (Anleitung): öffnet eine Einstellungs-Kategorie oder eine Seite.
+class _Link extends StatelessWidget {
+  final String text;
+  final VoidCallback onTap;
+  const _Link(this.text, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    final blue = Theme.of(context).brightness == Brightness.dark ? Colors.lightBlueAccent : Colors.blue.shade700;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.arrow_forward, size: 16, color: blue),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(text,
+                style: TextStyle(color: blue, fontWeight: FontWeight.w600, decoration: TextDecoration.underline, decorationColor: blue)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Anleitung: die wichtigsten Schritte zuerst, jeweils mit Direktlink zur Einstellung.
+class _GuideSection extends StatelessWidget {
+  const _GuideSection();
+
+  Widget _step(BuildContext context, int n, String title, String text, List<_Link> links) {
+    final rc = context.rc;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        CircleAvatar(
+            radius: 13,
+            backgroundColor: rc.hf.withValues(alpha: 0.18),
+            child: Text('$n', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: rc.hf))),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            const SizedBox(height: 2),
+            Text(text, style: TextStyle(color: rc.muted, fontSize: 13)),
+            ...links,
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rc = context.rc;
+    void tab(int i) {
+      Navigator.of(context).popUntil((r) => r.isFirst); // schmaler Bildschirm: Kategorie-Seite schließen
+      app.tabRequest.value = i;
+    }
+    var n = 0;
+    return Section(
+      title: tr('Erste Schritte'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('So ist deine RavCom-Node in wenigen Minuten bereit. Die blauen Links springen direkt zur passenden Einstellung.'),
+            style: TextStyle(color: rc.muted)),
+        const SizedBox(height: 16),
+        _step(context, ++n, tr('Mit der Node verbinden'),
+            tr('Node einschalten. Handy: Bluetooth „RavCom-xxxx“ koppeln oder WLAN „RavCom-xxxx“ (Passwort lr2021node). PC: USB-Kabel an die Konsolen-Buchse. Dann auf der Funk-Seite „Node verbinden“.'),
+            [_Link(tr('Funk-Seite öffnen'), () => tab(3)), _Link(tr('Verbindungsart einstellen'), () => app.openSettings('conn'))]),
+        _step(context, ++n, tr('Namen festlegen'),
+            tr('Am Anfang heißt die Node zufällig, z. B. „RavCom V1 3f2a“. Gib ihr einen eigenen langen und kurzen Namen (max. 4 Zeichen) – so sehen dich die anderen.'),
+            [_Link(tr('Namen ändern'), () => app.openSettings('node'))]),
+        _step(context, ++n, tr('Betriebsart wählen'),
+            tr('Für jedes Funkmodem: Meshtastic (größtes Netz, 868/433 MHz), MeshCore (nur mithören) oder LR-Funk (eigenes Protokoll für Texte, Bilder und Dateien, 70 cm). Einstellbar auf der Funk-Seite unter „Betriebsart“.'),
+            [_Link(tr('Betriebsart einstellen'), () => tab(3))]),
+        _step(context, ++n, tr('Kanal wählen'),
+            tr('Meshtastic: Standard ist „LongFast“ – damit erreichst du die meisten Nodes. Eigene Kanäle mit Schlüssel kannst du hinzufügen oder per Link übernehmen.'),
+            [_Link(tr('Kanäle und Voreinstellung'), () => app.openSettings('mesh'))]),
+        _step(context, ++n, tr('Eigenes Passwort setzen'),
+            tr('Die Node startet mit dem Standardpasswort lr2021node. Setze ein eigenes – es gilt dann für WLAN, Web-Oberfläche und Konsole. Vergessen? SD-Karte mit dem Flash-Programm neu schreiben.'),
+            [_Link(tr('Passwort ändern'), () => app.openSettings('security'))]),
+        _step(context, ++n, tr('Position und GPS'),
+            tr('Mit GPS-Modul kommt die Position von der Node, sonst vom Handy. Lege fest, ob und wie genau du sie teilst.'),
+            [_Link(tr('Position einstellen'), () => app.openSettings('gps'))]),
+        _step(context, ++n, tr('Funk und Sendeleistung'),
+            tr('Die App hält die gesetzlichen Grenzen automatisch ein. Funkamateure tragen ihr Rufzeichen ein und schalten die Lizenz frei – nur dann ist auf 70 cm/13 cm mehr Leistung erlaubt. Die Quarzkorrektur misst die App selbst.'),
+            [_Link(tr('Funk und Leistung'), () => app.openSettings('radio'))]),
+        _step(context, ++n, tr('Karte offline speichern'),
+            tr('Lade die Karte deiner Gegend herunter, dann geht sie auch ohne Internet.'),
+            [_Link(tr('Karte einstellen'), () => app.openSettings('map'))]),
+        _step(context, ++n, tr('Loslegen'),
+            tr('Im Chat schreiben, Bilder und Sprachnachrichten über LR-Funk schicken, Knoten auf Karte und Radar finden.'),
+            [_Link(tr('Chat öffnen'), () => tab(0)), _Link(tr('Knoten ansehen'), () => tab(1))]),
+        const Divider(),
+        Text(tr('Hinweis: RavCom ist ein privates Hobbyprojekt ohne Gewähr. Wer sendet, ist selbst für die Einhaltung der Funkvorschriften verantwortlich.'),
+            style: TextStyle(color: rc.muted, fontSize: 12)),
+      ]),
+    );
+  }
+}
+
+/// Sicherheit: ein Passwort für WLAN, Web und Konsole der Node, neue Bluetooth-Kopplungen erlauben.
+class _SecuritySection extends StatefulWidget {
+  const _SecuritySection();
+  @override
+  State<_SecuritySection> createState() => _SecuritySectionState();
+}
+
+class _SecuritySectionState extends State<_SecuritySection> {
+  final _pw1 = TextEditingController(), _pw2 = TextEditingController();
+  bool _busy = false, _show = false;
+
+  @override
+  void dispose() {
+    _pw1.dispose();
+    _pw2.dispose();
+    super.dispose();
+  }
+
+  Future<void> _set() async {
+    final a = _pw1.text, b = _pw2.text;
+    if (a.length < 8 || a.length > 63 || a.contains(':')) {
+      toast(context, tr('8 bis 63 Zeichen, ohne Doppelpunkt.'), error: true);
+      return;
+    }
+    if (a != b) {
+      toast(context, tr('Die beiden Eingaben sind verschieden.'), error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    final (ok, msg) = await app.setNodePassword(a);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) {
+      _pw1.clear();
+      _pw2.clear();
+    }
+    toast(context, msg, error: !ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rc = context.rc;
+    final sec = app.nodeSecurity;
+    return Section(
+      title: tr('Sicherheit der Node'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (sec == null)
+          Text(tr('Erst mit der Node verbinden (Funk → Node verbinden), dann lassen sich Passwort und Bluetooth hier einstellen.'),
+              style: TextStyle(color: rc.muted))
+        else ...[
+          Row(children: [
+            Icon(app.defaultPassword ? Icons.warning_amber_rounded : Icons.verified_user_outlined,
+                color: app.defaultPassword ? rc.warn : rc.ok),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(app.defaultPassword
+                  ? tr('Die Node nutzt noch das Standardpasswort lr2021node. Jeder in Reichweite kann sich damit ins WLAN der Node einwählen.')
+                  : tr('Eigenes Passwort ist gesetzt.')),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _pw1,
+            obscureText: !_show,
+            decoration: InputDecoration(
+              labelText: tr('Neues Passwort (8–63 Zeichen)'),
+              suffixIcon: IconButton(icon: Icon(_show ? Icons.visibility_off : Icons.visibility), onPressed: () => setState(() => _show = !_show)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(controller: _pw2, obscureText: !_show, decoration: InputDecoration(labelText: tr('Passwort wiederholen'))),
+          const SizedBox(height: 8),
+          Text(tr('Gilt für den WLAN-Hotspot, die Web-Oberfläche und die Konsole (Benutzer lr2021 und root). Der Hotspot startet danach neu.'),
+              style: TextStyle(color: rc.muted, fontSize: 12)),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _busy ? null : _set,
+            icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.lock_reset),
+            label: Text(tr('Passwort setzen')),
+          ),
+          const SizedBox(height: 16),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: sec['bt_pairable'] != false,
+            onChanged: (v) => app.setBtPairable(v),
+            title: Text(tr('Neue Bluetooth-Geräte dürfen koppeln')),
+            subtitle: Text(tr('Aus: Die Node ist nicht mehr sichtbar, nur schon gekoppelte Handys verbinden sich.')),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Text(tr('Passwort vergessen? SD-Karte mit dem RavCom-Flash-Programm neu schreiben – danach gilt wieder lr2021node.'),
+            style: TextStyle(color: rc.muted, fontSize: 12)),
+      ]),
+    );
+  }
 }
 
 /// Frequenzkorrektur aus empfangenen Paketen messen und übernehmen.

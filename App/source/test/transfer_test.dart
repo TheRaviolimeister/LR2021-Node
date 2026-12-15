@@ -68,7 +68,7 @@ void main() {
     final back = <int>[];
     for (final c in chunks) {
       back.addAll(FileChunk.parse(c)!.data);
-      final pkt = LrPacket.build(LrType.file, 1, 2, 'DL5RAV-12345', '', c); // längstes Rufzeichen (12)
+      final pkt = LrPacket.build(LrType.file, 1, 2, 'DO1ABC-12345', '', c); // längstes Rufzeichen (12)
       expect(pkt.length, lessThanOrEqualTo(255));
     }
     expect(back, data);
@@ -77,7 +77,7 @@ void main() {
 
   test('Ankündigung einer Datei', () {
     final a = FileAnnounce(0xCAFE0001, 129025, 717, 412, 'image/jpeg', 'foto_mit_einem_recht_langen_namen.jpg');
-    final pkt = LrPacket.build(LrType.fileAnnounce, 1, 2, 'DL5RAV-12345', '', a.build());
+    final pkt = LrPacket.build(LrType.fileAnnounce, 1, 2, 'DO1ABC-12345', '', a.build());
     expect(pkt.length, lessThanOrEqualTo(255));
     final b = FileAnnounce.parse(LrPacket.parse(pkt)!.body)!;
     expect([b.xfer, b.size, b.count, b.airtimeS, b.mime, b.name],
@@ -95,7 +95,7 @@ void main() {
     final o = FileAck.parse(old)!;
     expect(o.missing, [1, 5]);
     expect(o.total, 2);
-    final pkt = LrPacket.build(LrType.fileAck, 1, 2, 'DL5RAV-12345', '', FileAck.build(9, false, many));
+    final pkt = LrPacket.build(LrType.fileAck, 1, 2, 'DO1ABC-12345', '', FileAck.build(9, false, many));
     expect(pkt.length, lessThanOrEqualTo(255));
   });
 

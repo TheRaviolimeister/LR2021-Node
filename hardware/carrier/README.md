@@ -272,3 +272,8 @@ python3 generate_board.py
 python3 make_outputs.py
 python3 check_board.py
 ```
+
+---
+
+**RavCom by Raviolimeister (RAV1805)** · Licence: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) – free for noncommercial use with attribution, selling boards or kits needs permission (see [NOTICE](../../NOTICE)).
+Provided as is, without warranty or liability; building and operating a node is at your own risk.
