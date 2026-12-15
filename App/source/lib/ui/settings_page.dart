@@ -72,7 +72,7 @@ class _SettingsPageState extends State<SettingsPage> {
             maxLength: 39,
             decoration: InputDecoration(labelText: tr('Name')),
             onChanged: (v) {
-              st.longName = v.trim().isEmpty ? tr('LR2021 Node') : v.trim();
+              st.longName = v.trim().isEmpty ? 'RavCom V1' : v.trim();
               _save();
             },
           ),
@@ -613,7 +613,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: 12),
-          Text(tr('LR2021 Node App {0} · Modem-Protokoll v1', [appVersion]), style: mono(context, size: 11.5, color: rc.muted)),
+          Text(tr('RavCom App {0} · Modem-Protokoll v1', [appVersion]), style: mono(context, size: 11.5, color: rc.muted)),
         ]),
       ),
       const _FreqCorrSection(), // 9
@@ -695,9 +695,9 @@ class _SettingsPageState extends State<SettingsPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('LR2021 Node App {0} · Modem-Protokoll v1', [appVersion]), style: mono(context, size: 11.5, color: rc.muted)),
+              Text(tr('RavCom App {0} · Modem-Protokoll v1', [appVersion]), style: mono(context, size: 11.5, color: rc.muted)),
               const SizedBox(height: 2),
-              SelectableText('LR2021 Node by Raviolimeister (RAV1805) · GPL-3.0 · github.com/$updateRepo',
+              SelectableText('RavCom by Raviolimeister (RAV1805) · GPL-3.0 · github.com/$updateRepo',
                   style: TextStyle(fontSize: 11.5, color: rc.muted)),
             ]),
           ),

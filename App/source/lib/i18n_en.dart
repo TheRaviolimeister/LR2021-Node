@@ -304,7 +304,7 @@ const Map<String, String> enTexts = {
   'LR-Funk Bestätigung → {0}': 'LR radio ack → {0}',
   'LR-Funk Text: »{0}«': 'LR radio text: “{0}”',
   'LR-Funk-Test auf 869,525 MHz · 125 kHz · SF9.': 'LR radio test on 869.525 MHz · 125 kHz · SF9.',
-  'LR2021 Node App {0} · Modem-Protokoll v1': 'LR2021 Node App {0} · modem protocol v1',
+  'RavCom App {0} · Modem-Protokoll v1': 'RavCom App {0} · modem protocol v1',
   'LR2021 Node': 'LR2021 Node',
   'LR2021 Prototyp': 'LR2021 Prototype',
   'Lade {0}: {1}/{2}': 'Loading {0}: {1}/{2}',
@@ -874,8 +874,8 @@ const Map<String, String> enTexts = {
   'Node trennen': 'Disconnect node',
   'Über dieselbe Verbindung zur Node wie ESP32 A.': 'Over the same connection to the node as ESP32 A.',
   'Kommt mit, sobald die Node oben bei ESP32 A verbunden wird.': 'Comes along as soon as the node is connected above at ESP32 A.',
-  'Bluetooth-Berechtigung „Geräte in der Nähe“ fehlt – bitte erlauben (Android-Einstellungen → Apps → LR2021 Node → Berechtigungen).':
-      'Bluetooth permission “Nearby devices” is missing – please allow it (Android settings → Apps → LR2021 Node → Permissions).',
+  'Bluetooth-Berechtigung „Geräte in der Nähe“ fehlt – bitte erlauben (Android-Einstellungen → Apps → RavCom → Berechtigungen).':
+      'Bluetooth permission “Nearby devices” is missing – please allow it (Android settings → Apps → RavCom → Permissions).',
   'Modem stand auf Standby – Empfang wieder gestartet': 'Modem was in standby – reception restarted',
   'Frequenzkorrektur {0}: {1} kHz wäre unplausibel (Quarz höchstens ±{2} kHz) – nicht übernommen':
       'Frequency correction {0}: {1} kHz would be implausible (crystal at most ±{2} kHz) – not applied',

@@ -744,6 +744,7 @@ class NodeApp extends ChangeNotifier {
     if (s.fe != null) {
       _log(s.role, LogKind.info, tr('868-MHz-Endstufe erkannt (bis {0} dBm)', [s.fe!.outMaxDbm]));
     }
+    if (info.role == 'A') _brandName();
     await applyMode(s);
     unawaited(refreshStats(s));
     if (s.kind == TransportKind.node || s.kind == TransportKind.bluetooth) {
@@ -1524,6 +1525,24 @@ class NodeApp extends ChangeNotifier {
     'lrBeacon', 'niH', 'pos', 'posInt', 'posPrec', 'telInt', 'gainHf', 'gainLf', 'keep',
   ];
 
+  /// Alte Standardnamen („LR2021 …“) durch RavCom ersetzen: Trägerplatine (mit 868-Endstufe) = RavCom V1,
+  /// Lochraster-Prototyp = RavCom Proto. Eigene Namen bleiben, außer bei `force` (andere Node, noch ohne Namen).
+  void _brandName({bool force = false}) {
+    if (a.info == null) return;
+    final ln = settings.longName.trim();
+    final carrier = a.fe != null;
+    final old = ln.isEmpty ||
+        ln.startsWith('LR2021 Prototyp') ||
+        ln == 'LR2021 Node' ||
+        RegExp(r'^LR2021 [0-9A-F]{4}$').hasMatch(ln) ||
+        (ln == 'RavCom V1' && !carrier); // Standardname einer neuen App am Prototyp
+    if (!old && !force) return;
+    settings
+      ..longName = carrier ? 'RavCom V1' : 'RavCom Proto'
+      ..shortName = carrier ? 'RAVC' : 'RAVP';
+    _scheduleSave();
+  }
+
   Map<String, dynamic> _nodeApp() {
     final j = settings.toJson();
     final out = <String, dynamic>{for (final k in _nodeKeys) if (j.containsKey(k)) k: j[k]};
@@ -1542,11 +1561,8 @@ class NodeApp extends ChangeNotifier {
       // Node kennt noch nichts: die App schreibt gleich ihre Werte hin. Kam die App von einer anderen Node (oder hat
       // diese Node die Trägerplatine), bekommt sie einen eigenen Namen statt den der vorigen Node zu übernehmen.
       final other = settings.nodeAppFrom.isNotEmpty && settings.nodeAppFrom != id;
-      final carrierDefault = a.fe != null && settings.longName.startsWith('LR2021 Prototyp');
-      if ((other || carrierDefault) && id.isNotEmpty) {
-        settings
-          ..longName = 'LR2021 $id'
-          ..shortName = id.length > 4 ? id.substring(id.length - 4) : id;
+      if (other && id.isNotEmpty) {
+        _brandName(force: true);
         _log(tr('Node'), LogKind.info, tr('Neue Node {0}: Name „{1}“ (in den Einstellungen änderbar)', [id, settings.longName]));
       }
       settings.nodeAppFrom = id;
@@ -1574,6 +1590,7 @@ class NodeApp extends ChangeNotifier {
       }
     }
     L.lang = settings.lang;
+    _brandName();
     _log(tr('Node'), LogKind.info, tr('Einstellungen der Node {0} übernommen', [nb.nodeId]));
     _scheduleSave();
     for (final s in slots) {

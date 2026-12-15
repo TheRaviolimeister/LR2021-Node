@@ -65,7 +65,7 @@ Future<void> _askBtPermissions() async {
     st = await bt.requestPermissions(permissions: want);
   }
   if (st != BtcPermissionStatus.granted && st != BtcPermissionStatus.notRequired) {
-    throw Exception(tr('Bluetooth-Berechtigung „Geräte in der Nähe“ fehlt – bitte erlauben (Android-Einstellungen → Apps → LR2021 Node → Berechtigungen).'));
+    throw Exception(tr('Bluetooth-Berechtigung „Geräte in der Nähe“ fehlt – bitte erlauben (Android-Einstellungen → Apps → RavCom → Berechtigungen).'));
   }
 }
 
@@ -76,7 +76,7 @@ Future<List<PortChoice>> listBtNodes() async {
   final devs = await FlutterClassicBluetooth().getPairedDevices();
   final out = [
     for (final d in devs)
-      PortChoice(d.address, '${d.displayName}  ·  ${d.address}', cp210x: d.displayName.toUpperCase().startsWith('LR2021')),
+      PortChoice(d.address, '${d.displayName}  ·  ${d.address}', cp210x: d.displayName.toUpperCase().startsWith('LR2021') || d.displayName.toUpperCase().startsWith('RAVCOM')),
   ];
   out.sort((a, b) => (b.cp210x ? 1 : 0) - (a.cp210x ? 1 : 0));
   return out;

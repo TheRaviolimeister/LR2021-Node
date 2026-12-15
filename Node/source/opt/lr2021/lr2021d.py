@@ -38,7 +38,7 @@ from lrmodem import build_frame, parse_frame, open_port, LrModem, load_firmware,
 from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 CONF_PATH = "/etc/lr2021/node.json"
 STATE_DIR = "/var/lib/lr2021"
 INSTALL_DIR = "/opt/lr2021"
@@ -52,7 +52,7 @@ HOTSPOT_CONF = "/run/lr2021/hotspot.conf"
 DEFAULTS = {
     "node_name": "",                 # leer = Hostname
     "admin_password": "lr2021node",  # für Änderungen über die Web-Oberfläche
-    "ap_ssid": "",                   # leer = LR2021-<Kennung>
+    "ap_ssid": "",                   # leer = RavCom-<Kennung>
     "ap_psk": "lr2021node",
     "ap_band": "bg",
     "ap_channel": 6,
@@ -134,7 +134,7 @@ def node_id():
 
 
 def hotspot_ssid(cfg):
-    return cfg["ap_ssid"] or "LR2021-%s" % node_id()
+    return cfg["ap_ssid"] or "RavCom-%s" % node_id()
 
 
 def hotspot_conf_text(cfg, ssid):
@@ -807,7 +807,7 @@ class Web(http.server.BaseHTTPRequestHandler):
             except Exception:
                 pass
         self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="LR2021 Node"')
+        self.send_header("WWW-Authenticate", 'Basic realm="RavCom"')
         self.send_header("Content-Length", "0")
         self.end_headers()
         return False
@@ -1017,7 +1017,7 @@ class App:
 
     @property
     def name(self):
-        return self.cfg["node_name"] or "LR2021-%s" % self.nid
+        return self.cfg["node_name"] or "RavCom-%s" % self.nid
 
     @property
     def ssid(self):
@@ -1257,7 +1257,7 @@ class App:
         except OSError:
             ThreadingHTTPServer.address_family = socket.AF_INET
             httpd = ThreadingHTTPServer(("0.0.0.0", self.cfg["http_port"]), Web)
-        log.info("LR2021 Node %s (%s) bereit – Web-Oberfläche auf Port %d", VERSION, self.name, self.cfg["http_port"])
+        log.info("RavCom %s (%s) bereit – Web-Oberfläche auf Port %d", VERSION, self.name, self.cfg["http_port"])
         httpd.serve_forever()
 
 

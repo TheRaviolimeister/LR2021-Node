@@ -3,7 +3,7 @@
 import pathlib, re, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-name = "LR2021 Node"
+name = "RavCom"
 
 man = root / "android/app/src/main/AndroidManifest.xml"
 if man.exists():
@@ -72,10 +72,10 @@ ios = root / "ios/Runner/Info.plist"
 if ios.exists():
     s = ios.read_text(encoding="utf-8")
     keys = {
-        "CFBundleDisplayName": "LR2021 Node",
+        "CFBundleDisplayName": "RavCom",
         "NSLocationWhenInUseUsageDescription": "Your position is shown on the map and can be shared on the mesh.",
         "NSMotionUsageDescription": "The compass turns the radar and the navigation arrow with the device.",
-        "NSLocalNetworkUsageDescription": "The app connects to the LR2021 node in its Wi-Fi network.",
+        "NSLocalNetworkUsageDescription": "The app connects to the RavCom node in its Wi-Fi network.",
         "NSPhotoLibraryUsageDescription": "Choose a picture or video to send over LR radio.",
         "NSCameraUsageDescription": "Take a photo to send over LR radio.",
         "NSMicrophoneUsageDescription": "Record a voice message to send over LR radio.",

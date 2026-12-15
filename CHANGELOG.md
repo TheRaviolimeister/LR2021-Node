@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.1
+
+- The project is now called **RavCom**. The app is named "RavCom", the node announces itself as "RavCom V1"
+  (short name RAVC; the hand-wired prototype as "RavCom Proto", RAVP). Old default names are replaced
+  automatically, names you chose yourself stay.
+- Node software lr2021d 1.3.1: Wi-Fi hotspot and Bluetooth are now called "RavCom-xxxx" (the Wi-Fi password
+  stays the same – connect your phone to the new network name once), web interface "RavCom".
+
 ## 1.8.0
 
 - Everything that belongs to a node is stored on the node: names, callsign, operating modes, radio values,

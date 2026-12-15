@@ -1,5 +1,5 @@
 [Unit]
-Description=LR2021 Node-Dienst (Modems, GPS, Bluetooth, Web)
+Description=RavCom Node-Dienst (Modems, GPS, Bluetooth, Web)
 After=network.target NetworkManager.service bluetooth.service lr2021-firstboot.service
 Wants=bluetooth.service
 

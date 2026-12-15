@@ -18,7 +18,7 @@ class Lr2021App extends StatelessWidget {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) => MaterialApp(
-        title: 'LR2021 Node',
+        title: 'RavCom',
         locale: Locale(app.settings.lang == 'de' ? 'de' : 'en'),
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Brightness.light),

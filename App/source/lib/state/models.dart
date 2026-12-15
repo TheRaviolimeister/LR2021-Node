@@ -51,8 +51,8 @@ LoraCfg loraFromJson(Object? j, LoraCfg def) {
 }
 
 class Settings {
-  String longName = tr('LR2021 Prototyp');
-  String shortName = 'LR21';
+  String longName = 'RavCom V1';
+  String shortName = 'RAVC';
   String callsign = '';
   int myNum = 0;
   List<MtChannel> channels = [MtChannel('LongFast', 'AQ==')];

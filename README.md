@@ -1,4 +1,7 @@
-# LR2021 Node
+# RavCom
+
+*(formerly LR2021 Node)*
+
 
 **A self-built LoRa mesh node with two Semtech LR2021 radios** (868 MHz + 433 MHz, both also 2.4 GHz).
 It speaks **Meshtastic**, listens to **MeshCore** and has its own amateur-radio protocol for
