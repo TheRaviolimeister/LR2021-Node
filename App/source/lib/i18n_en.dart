@@ -881,4 +881,19 @@ const Map<String, String> enTexts = {
       'Frequency correction {0}: {1} kHz would be implausible (crystal at most ±{2} kHz) – not applied',
   'Andere Node verbunden – eigene Knoten-ID jetzt {0}': 'Different node connected – own node ID is now {0}',
   'Frequenzkorrektur für dieses Modem: {0} → {1} kHz': 'Frequency correction for this modem: {0} → {1} kHz',
+  '{0} Nachrichten älter als {1} Tage gelöscht': '{0} messages older than {1} days deleted',
+  'Einstellungen der Node {0} übernommen': 'Settings of node {0} applied',
+  'Chatverlauf der Node nicht vollständig geholt': 'Chat history of the node not completely fetched',
+  '{0} eigene Nachrichten anderer Geräte von der Node geholt': '{0} own messages of other devices fetched from the node',
+  'Neue Node {0}: Name „{1}“ (in den Einstellungen änderbar)': 'New node {0}: name "{1}" (can be changed in the settings)',
+  'Chatverlauf und Dateien aufbewahren': 'Keep chat history and files',
+  'unbegrenzt': 'forever',
+  '1 Tag': '1 day',
+  '1 Jahr': '1 year',
+  '{0} Tage': '{0} days',
+  'Aufbewahrung verkürzen?': 'Shorten retention?',
+  'Ältere Nachrichten und Dateien werden sofort gelöscht – in der App und auf der verbundenen Node.':
+      'Older messages and files are deleted right away – in the app and on the connected node.',
+  'Gilt für alle Chats, Bilder, Videos, Sprachnachrichten und Dateien – in der App und auf der Node. Einstellungen der Node (Namen, Funkwerte, Korrektur) speichert die Node selbst.':
+      'Applies to all chats, pictures, videos, voice messages and files – in the app and on the node. Settings of the node (names, radio values, correction) are stored by the node itself.',
 };

@@ -112,6 +112,9 @@ class Settings {
   String skipVersion = ''; // diese Version nicht mehr anbieten
   Map<String, int> boxCursor = {}; // Node-Kennung -> letztes abgeholtes Paket aus ihrem Postfach
   Map<String, int> corrByChip = {}; // Chip-ID des Modems -> Frequenzkorrektur (Hz), jede Node hat ihren eigenen Quarz
+  Map<String, int> ownCursor = {}; // Node-Kennung -> letzte abgeholte eigene Nachricht (Chatverlauf auf der Node)
+  String nodeAppFrom = ''; // Node, deren Einstellungen die App zuletzt übernommen bzw. geschrieben hat
+  int keepDays = 0; // Nachrichten und Dateien so viele Tage aufbewahren (0 = unbegrenzt), gilt auch für die Node
 
   Map<String, dynamic> toJson() => {
         'long': longName,
@@ -181,6 +184,9 @@ class Settings {
         'skipVer': skipVersion,
         'boxCur': boxCursor,
         'corrChip': corrByChip,
+        'ownCur': ownCursor,
+        'keep': keepDays,
+        'naf': nodeAppFrom,
       };
 
   void load(Map<String, dynamic> j) {
@@ -260,6 +266,10 @@ class Settings {
     if (bc is Map) boxCursor = {for (final e in bc.entries) '${e.key}': (e.value as num).toInt()};
     final cc = j['corrChip'];
     if (cc is Map) corrByChip = {for (final e in cc.entries) '${e.key}': (e.value as num).toInt()};
+    final oc = j['ownCur'];
+    if (oc is Map) ownCursor = {for (final e in oc.entries) '${e.key}': (e.value as num).toInt()};
+    keepDays = (j['keep'] as num?)?.toInt() ?? 0;
+    nodeAppFrom = j['naf'] as String? ?? '';
   }
 }
 
@@ -405,6 +415,9 @@ class Message {
   String? file; // Pfad einer gesendeten/empfangenen Datei
   String? mime;
   int? fileSize;
+  String? node; // Kennung der Node, über die die eigene Nachricht gesendet wurde (dort wird der Verlauf gespeichert)
+  String? boxSig; // zuletzt an die Node gemeldeter Stand (Status/Info), null = noch nie
+  String? nodeFile; // Name der Datei im Speicher der Node
   double progress = 0; // 0..1 während der Übertragung
   bool get isImage => (mime ?? '').startsWith('image/');
 
@@ -438,6 +451,9 @@ class Message {
         if (file != null) 'file': file,
         if (mime != null) 'mime': mime,
         if (fileSize != null) 'fsz': fileSize,
+        if (node != null) 'nd': node,
+        if (boxSig != null) 'bs': boxSig,
+        if (nodeFile != null) 'nf': nodeFile,
       };
 
   static Message? fromJson(Map<String, dynamic> j) {
@@ -461,6 +477,9 @@ class Message {
         ..file = j['file'] as String?
         ..mime = j['mime'] as String?
         ..fileSize = j['fsz'] as int?
+        ..node = j['nd'] as String?
+        ..boxSig = j['bs'] as String?
+        ..nodeFile = j['nf'] as String?
         ..progress = j['file'] != null ? 1 : 0;
     } catch (_) {
       return null;

@@ -551,6 +551,45 @@ class _SettingsPageState extends State<SettingsPage> {
               _save();
             },
           ),
+          const SizedBox(height: 16),
+          Text(tr('Chatverlauf und Dateien aufbewahren'), style: TextStyle(color: rc.muted, fontSize: 12.5)),
+          DropdownButton<int>(
+            value: const [1, 7, 30, 90, 365, 0].contains(st.keepDays) ? st.keepDays : 0,
+            isExpanded: true,
+            items: [
+              for (final d in const [1, 7, 30, 90, 365, 0])
+                DropdownMenuItem(
+                    value: d,
+                    child: Text(d == 0
+                        ? tr('unbegrenzt')
+                        : d == 1
+                            ? tr('1 Tag')
+                            : d == 365
+                                ? tr('1 Jahr')
+                                : tr('{0} Tage', [d]))),
+            ],
+            onChanged: (v) async {
+              if (v == null || v == st.keepDays) return;
+              if (v != 0 && (st.keepDays == 0 || v < st.keepDays)) {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(tr('Aufbewahrung verkürzen?')),
+                    content: Text(tr('Ältere Nachrichten und Dateien werden sofort gelöscht – in der App und auf der verbundenen Node.')),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Abbrechen'))),
+                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Löschen'))),
+                    ],
+                  ),
+                );
+                if (ok != true) return;
+              }
+              await app.setKeepDays(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          Text(tr('Gilt für alle Chats, Bilder, Videos, Sprachnachrichten und Dateien – in der App und auf der Node. Einstellungen der Node (Namen, Funkwerte, Korrektur) speichert die Node selbst.'),
+              style: TextStyle(color: rc.muted, fontSize: 12)),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,

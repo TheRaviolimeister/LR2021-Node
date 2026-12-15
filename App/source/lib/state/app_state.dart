@@ -323,7 +323,22 @@ class NodeApp extends ChangeNotifier {
       _csv = c.openWrite(mode: FileMode.append);
       csvPath = c.path;
       if (neu) _csv!.writeln('zeit;modul;netz;knoten;name;rssi_dbm;snr_db;hops;knoten_lat;knoten_lon;eigene_lat;eigene_lon;entfernung_km');
-    } catch (_) {}
+      dataDir = d.path;
+      // Chatverlauf liegt in einer eigenen Datei (ohne Obergrenze von 2000); ältere Versionen: in den Einstellungen
+      final mf = File('${d.path}${Platform.pathSeparator}messages.json');
+      _msgFile = mf;
+      if (await mf.exists()) {
+        final list = jsonDecode(await mf.readAsString()) as List;
+        messages.clear();
+        for (final j in list) {
+          final msg = Message.fromJson(Map<String, dynamic>.from(j as Map));
+          if (msg != null) messages.add(msg);
+        }
+      }
+    } catch (e) {
+      _log(tr('App'), LogKind.err, tr('Gespeicherte Daten nicht lesbar'), '$e');
+    }
+    await pruneOld();
     if (!Platform.isAndroid && !Platform.isIOS) {
       // Desktop: Anschlüsse gleich auflisten
       await refreshPorts(a);
@@ -402,6 +417,40 @@ class NodeApp extends ChangeNotifier {
     notifyListeners();
   }
 
+  File? _msgFile;
+  String? dataDir; // Ordner LR2021 in den Dokumenten (Nachrichten, empfangene/gesendete Dateien)
+
+  /// Nachrichten (und ihre Dateien) löschen, die älter sind als die eingestellte Aufbewahrungsdauer.
+  Future<int> pruneOld() async {
+    final days = settings.keepDays;
+    if (days <= 0) return 0;
+    final cut = DateTime.now().subtract(Duration(days: days));
+    final old = messages.where((m) => m.at.isBefore(cut)).toList();
+    if (old.isEmpty) return 0;
+    messages.removeWhere((m) => m.at.isBefore(cut));
+    final still = messages.map((m) => m.file).whereType<String>().toSet();
+    final dir = dataDir;
+    for (final m in old) {
+      final f = m.file;
+      // nur Dateien aus dem eigenen Ordner der App löschen (nie z. B. ein Foto aus der Galerie)
+      if (f == null || dir == null || still.contains(f) || !f.startsWith(dir)) continue;
+      try {
+        await File(f).delete();
+      } catch (_) {}
+    }
+    _log(tr('App'), LogKind.info, tr('{0} Nachrichten älter als {1} Tage gelöscht', [old.length, days]));
+    _scheduleSave();
+    notifyListeners();
+    return old.length;
+  }
+
+  /// Aufbewahrungsdauer ändern (0 = unbegrenzt); gilt auch für den Speicher der Node.
+  Future<void> setKeepDays(int days) async {
+    settings.keepDays = days;
+    changed(save: true);
+    await pruneOld();
+  }
+
   Future<void> saveNow() async {
     final p = _prefs;
     if (p == null) return;
@@ -410,11 +459,21 @@ class NodeApp extends ChangeNotifier {
       await p.setString('waypoints', jsonEncode(waypoints.where((w) => !_isDemoKey(w.from)).map((w) => w.toJson()).toList()));
       await p.setString('nodes', jsonEncode(nodes.values.where((n) => !_isDemoKey(n.key)).map((n) => n.toJson()).toList()));
       final real = messages.where((m) => !_isDemoMessage(m)).toList();
-      final keep = real.length > 2000 ? real.sublist(real.length - 2000) : real;
-      await p.setString('messages', jsonEncode(keep.map((m) => m.toJson()).toList()));
+      final mf = _msgFile;
+      if (mf != null) {
+        final keep = real.length > 50000 ? real.sublist(real.length - 50000) : real;
+        final tmp = File('${mf.path}.neu');
+        await tmp.writeAsString(jsonEncode(keep.map((m) => m.toJson()).toList()), flush: true);
+        await tmp.rename(mf.path);
+        if (p.containsKey('messages')) await p.remove('messages');
+      } else {
+        final keep = real.length > 2000 ? real.sublist(real.length - 2000) : real;
+        await p.setString('messages', jsonEncode(keep.map((m) => m.toJson()).toList()));
+      }
     } catch (e) {
       _log(tr('App'), LogKind.err, tr('Speichern fehlgeschlagen'), '$e');
     }
+    unawaited(_pushOwn());
   }
 
   // ------------------------------------------------------------------ Protokoll / Monitor
@@ -993,6 +1052,7 @@ class NodeApp extends ChangeNotifier {
   int _tickCount = 0;
   void _onTick() {
     _tickCount++;
+    if (_tickCount % 3600 == 0) unawaited(pruneOld());
     for (final s in slots) {
       if (!s.connected) continue;
       if (rssiPolling && !s.transmitting) unawaited(_pollRssi(s));
@@ -1363,8 +1423,12 @@ class NodeApp extends ChangeNotifier {
         nb = NodeBox.overLink(l);
       }
       nb.hello = await nb.call('hello');
+      // Einstellungen, die zu dieser Node gehören, liegen auf der Node: zuerst übernehmen, dann erst verbinden
+      // (sonst würde die App sie gleich mit ihren eigenen Werten überschreiben)
+      _applyNodeApp(nb);
       final mine = nb;
       box = mine;
+      _boxSince = DateTime.now();
       mine.events.listen(_onBoxEvent, onDone: () {
         if (identical(box, mine)) {
           box = null;
@@ -1378,6 +1442,8 @@ class NodeApp extends ChangeNotifier {
       _log(tr('Node'), LogKind.info, tr('Postfach der Node {0} verbunden ({1})', [mine.nodeId, mine.via]));
       await _pushBoxSettings();
       await _syncBox();
+      await _syncOwn();
+      unawaited(_pushOwn());
     } catch (e) {
       if (nb != null && !identical(box, nb)) unawaited(nb.close());
       _log(tr('Node'), LogKind.warn, tr('Postfach der Node nicht erreichbar'), '$e');
@@ -1440,9 +1506,183 @@ class NodeApp extends ChangeNotifier {
           'clear': settings.lrFileClear,
           'loud_dbm': loud,
           'radio': radio,
+          if (nb.caps.contains('keep')) 'keep_days': settings.keepDays,
+          if (nb.caps.contains('app')) 'app': _nodeApp(),
         }
       });
     } catch (_) {}
+  }
+
+  DateTime _boxSince = DateTime.now();
+
+  /// Einstellungen, die zur Node gehören (nicht zum Gerät): Namen, Rufzeichen, Betriebsarten, Funkwerte, Leistung,
+  /// Kanäle, Aufbewahrung und die Frequenzkorrektur ihrer Modems. Sie liegen auf der Node, damit jedes Gerät, das sich
+  /// mit ihr verbindet, dieselben Werte bekommt.
+  static const _nodeKeys = [
+    'long', 'short', 'call', 'ch', 'preset', 'pwrHf', 'pwrLf', 'pwrAuto', 'lic', 'hop', 'role', 'rebc', 'modeA',
+    'modeB', 'lr', 'manA', 'manB', 'ovrA', 'ovrB', 'lrAck', 'lrFile2', 'lrFile24', 'lrFileLoud', 'lrFileClear',
+    'lrBeacon', 'niH', 'pos', 'posInt', 'posPrec', 'telInt', 'gainHf', 'gainLf', 'keep',
+  ];
+
+  Map<String, dynamic> _nodeApp() {
+    final j = settings.toJson();
+    final out = <String, dynamic>{for (final k in _nodeKeys) if (j.containsKey(k)) k: j[k]};
+    final corr = <String, int>{};
+    for (final s in slots) {
+      if (s.corrKey.isNotEmpty) corr[s.corrKey] = _corr(s);
+    }
+    out['corr'] = corr;
+    return out;
+  }
+
+  void _applyNodeApp(NodeBox nb) {
+    final app = ((nb.hello['settings'] as Map?)?['app'] as Map?)?.cast<String, dynamic>();
+    final id = nb.nodeId;
+    if (app == null || !app.keys.any(_nodeKeys.contains)) {
+      // Node kennt noch nichts: die App schreibt gleich ihre Werte hin. Kam die App von einer anderen Node (oder hat
+      // diese Node die Trägerplatine), bekommt sie einen eigenen Namen statt den der vorigen Node zu übernehmen.
+      final other = settings.nodeAppFrom.isNotEmpty && settings.nodeAppFrom != id;
+      final carrierDefault = a.fe != null && settings.longName.startsWith('LR2021 Prototyp');
+      if ((other || carrierDefault) && id.isNotEmpty) {
+        settings
+          ..longName = 'LR2021 $id'
+          ..shortName = id.length > 4 ? id.substring(id.length - 4) : id;
+        _log(tr('Node'), LogKind.info, tr('Neue Node {0}: Name „{1}“ (in den Einstellungen änderbar)', [id, settings.longName]));
+      }
+      settings.nodeAppFrom = id;
+      if (app == null || app.isEmpty) return;
+    }
+    settings.nodeAppFrom = id;
+    final j = settings.toJson();
+    for (final k in _nodeKeys) {
+      if (app.containsKey(k)) j[k] = app[k];
+    }
+    settings.load(j);
+    final corr = app['corr'];
+    if (corr is Map) {
+      for (final e in corr.entries) {
+        settings.corrByChip['${e.key}'] = (e.value as num).toInt();
+      }
+    }
+    for (final s in slots) {
+      final v = settings.corrByChip[s.corrKey];
+      if (s.corrKey.isEmpty || v == null) continue;
+      if (s.role == 'A') {
+        settings.freqCorrA = v;
+      } else {
+        settings.freqCorrB = v;
+      }
+    }
+    L.lang = settings.lang;
+    _log(tr('Node'), LogKind.info, tr('Einstellungen der Node {0} übernommen', [nb.nodeId]));
+    _scheduleSave();
+    for (final s in slots) {
+      if (s.connected) unawaited(applyMode(s));
+    }
+    unawaited(pruneOld());
+  }
+
+  /// Selbst gesendete Nachrichten an die Node melden (mit Datei), damit der Chatverlauf dort vollständig ist.
+  bool _pushingOwn = false;
+  Future<void> _pushOwn() async {
+    final nb = box;
+    if (nb == null || nb.closed || !nb.caps.contains('own') || _pushingOwn) return;
+    _pushingOwn = true;
+    var changedAny = false;
+    try {
+      for (final m in messages.toList()) {
+        if (!m.mine || _isDemoMessage(m)) continue;
+        if (m.node == null) {
+          if (m.at.isBefore(_boxSince)) continue; // vor dieser Verbindung gesendet: gehört zu keiner Node
+          m.node = nb.nodeId;
+        }
+        if (m.node != nb.nodeId || m.status == MsgStatus.pending) continue;
+        final sig = '${m.status.name}|${m.info}';
+        if (m.boxSig == sig) continue;
+        final args = <String, dynamic>{'msg': m.toJson()..remove('bs')};
+        if (m.file != null && m.nodeFile == null) {
+          try {
+            final f = File(m.file!);
+            if (await f.exists() && await f.length() <= NodeApp.maxFileBytes) {
+              args['data'] = base64Encode(await f.readAsBytes());
+            }
+          } catch (_) {}
+        }
+        await nb.call('own', args, const Duration(seconds: 40));
+        if (args.containsKey('data')) m.nodeFile = '';
+        m.boxSig = sig;
+        changedAny = true;
+      }
+    } catch (_) {
+      // nächster Versuch beim nächsten Speichern
+    } finally {
+      _pushingOwn = false;
+    }
+    if (changedAny) _scheduleSave();
+  }
+
+  /// Eigene Nachrichten anderer Geräte von der Node holen (der empfangene Teil kommt über _syncBox).
+  Future<void> _syncOwn() async {
+    final nb = box;
+    if (nb == null || !nb.caps.contains('own')) return;
+    final id = nb.nodeId;
+    var since = settings.ownCursor[id] ?? 0;
+    final head = nb.hello['own_head'] as int? ?? 0;
+    if (since > head) since = 0;
+    var n = 0;
+    try {
+      while (true) {
+        final r = await nb.call('own_sync', {'since': since, 'limit': 100}, const Duration(seconds: 40));
+        for (final it in (r['items'] as List? ?? const [])) {
+          final item = (it as Map).cast<String, dynamic>();
+          final j = (item['msg'] as Map?)?.cast<String, dynamic>();
+          final m = j == null ? null : Message.fromJson(j);
+          if (m == null) continue;
+          final ms = m.at.millisecondsSinceEpoch;
+          final have = messages
+              .where((x) => x.mine && x.chat == m.chat && x.pktId == m.pktId && x.at.millisecondsSinceEpoch == ms)
+              .firstOrNull;
+          if (have != null) {
+            if (have.status != MsgStatus.pending) {
+              have.status = m.status;
+              have.info = m.info;
+            }
+            have.boxSig ??= '${have.status.name}|${have.info}';
+            continue;
+          }
+          m
+            ..node = id
+            ..boxSig = '${m.status.name}|${m.info}'
+            ..file = null;
+          final fname = item['fname'] as String?;
+          if (fname != null && dataDir != null) {
+            try {
+              final f = await nb.call('file_get', {'name': fname}, const Duration(seconds: 60));
+              final dir = Directory('$dataDir${Platform.pathSeparator}sent');
+              await dir.create(recursive: true);
+              final out = File('${dir.path}${Platform.pathSeparator}$fname');
+              await out.writeAsBytes(base64Decode(f['data'] as String));
+              m
+                ..file = out.path
+                ..nodeFile = fname;
+            } catch (_) {}
+          }
+          messages.add(m);
+          n++;
+        }
+        since = r['last'] as int? ?? since;
+        settings.ownCursor[id] = since;
+        if (r['more'] != true) break;
+      }
+    } catch (e) {
+      _log(tr('Node'), LogKind.warn, tr('Chatverlauf der Node nicht vollständig geholt'), '$e');
+    }
+    if (n > 0) {
+      messages.sort((a, b) => a.at.compareTo(b.at));
+      _log(tr('Node'), LogKind.info, tr('{0} eigene Nachrichten anderer Geräte von der Node geholt', [n]));
+    }
+    _scheduleSave();
+    notifyListeners();
   }
 
   /// Alles abholen, was die Node empfangen hat, seit die App zuletzt verbunden war – und wie live auswerten

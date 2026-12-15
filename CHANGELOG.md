@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.0
+
+- Everything that belongs to a node is stored on the node: names, callsign, operating modes, radio values,
+  power, channels and the frequency correction of its modems. Every phone or PC that connects to the node gets
+  the same settings; changes are written back to the node right away. A device that is connected to another
+  node for the first time gives it its own name instead of copying the previous node's name.
+- Complete chat history on the node: besides everything it receives, the node now also stores the messages
+  sent from the app (with pictures, videos, voice messages and files). A second device connected to the same
+  node fetches the whole conversation, including the files.
+- New setting "Keep chat history and files" (Settings → Appearance and data): 1 day, 7, 30, 90 days, 1 year or
+  forever (default). Applies to all chats and files in the app and on the connected node.
+- The chat history of the app is stored in its own file and is no longer limited to the last 2000 messages.
+- Node software lr2021d 1.3.0 (mailbox: own messages, node settings, retention).
+
 ## 1.7.9
 
 - Every node keeps its own identity and frequency correction. The node ID now always follows the connected

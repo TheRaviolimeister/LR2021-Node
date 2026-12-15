@@ -38,7 +38,7 @@ from lrmodem import build_frame, parse_frame, open_port, LrModem, load_firmware,
 from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
 
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 CONF_PATH = "/etc/lr2021/node.json"
 STATE_DIR = "/var/lib/lr2021"
 INSTALL_DIR = "/opt/lr2021"

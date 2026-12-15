@@ -7,6 +7,8 @@
     nachfordern, Bestätigung), eigene Dateiaufträge senden (ankündigen, mit voller erlaubter Leistung, nachsenden
     bis alle Empfänger vollständig sind, vorher warten, bis der Kanal frei ist)
   * Suche nach der ruhigsten Frequenz (Belegung über eine einstellbare Zeit)
+  * Chatverlauf und Einstellungen der Node: selbst gesendete Nachrichten der App (own.jsonl, mit Dateien), die
+    Einstellungen der App, die zu dieser Node gehören („app“), Aufbewahrungsdauer („keep_days“)
   * Steuerkanal für die App: TCP 2024 (und Kanal 4 der Seriell-/Bluetooth-Brücke), eine JSON-Zeile je Nachricht
 
 Das Protokoll der LR-Funk-Pakete entspricht App/source/lib/mesh/lr_radio.dart und lr_file.dart.
@@ -18,6 +20,7 @@ import logging
 import os
 import queue
 import random
+import re
 import socket
 import struct
 import threading
@@ -28,7 +31,8 @@ from lrmodem import LrModem, ModemError, build_frame
 log = logging.getLogger("lr2021d.postfach")
 
 BOX_DIR = "/var/lib/lr2021/mailbox"
-RX_KEEP = 5000                 # so viele empfangene Pakete bleiben gespeichert
+RX_KEEP = 100000               # höchstens so viele empfangene Pakete (sonst gilt die Aufbewahrungsdauer)
+OWN_KEEP = 50000               # höchstens so viele selbst gesendete Nachrichten
 CONTROL_PORT = 2024
 MAX_LINE = 4 * 1024 * 1024     # größte Steuerzeile (Datei bis 1 MB als Base64)
 
@@ -47,6 +51,8 @@ SETTINGS_DEFAULT = {
     "clear": True,
     "loud_dbm": {},            # Rolle -> höchste erlaubte Leistung für Dateien (rechnet die App aus)
     "radio": {},               # Rolle -> zuletzt von der App eingestellte LoRa-Werte (nach ESP-Neustart wieder setzen)
+    "keep_days": 0,            # Nachrichten und Dateien so viele Tage aufbewahren (0 = unbegrenzt)
+    "app": {},                 # Einstellungen der App, die zu dieser Node gehören (Korrektur, Betriebsarten, Namen …)
 }
 
 
@@ -371,7 +377,9 @@ class Mailbox:
         self.settings = dict(SETTINGS_DEFAULT)
         self.settings.update(cfg["mailbox"] or {})
         self.rx_path = os.path.join(box_dir, "rx.jsonl")
-        self.last_id, self.rx_lines = self._scan_rx()
+        self.last_id, self.rx_lines = self._scan(self.rx_path)
+        self.own_path = os.path.join(box_dir, "own.jsonl")
+        self.own_last, self.own_lines = self._scan(self.own_path)
         self.rxq = queue.Queue()
         self.resp = {r: queue.Queue() for r in hub.links}
         self.jobs = []
@@ -410,10 +418,10 @@ class Mailbox:
                     "app_verbunden": len(self.clients), "suche": bool(self.scanning)}
 
     # ---------------------------------------------------------------- Speicher
-    def _scan_rx(self):
+    def _scan(self, path):
         last, n = 0, 0
         try:
-            with open(self.rx_path) as f:
+            with open(path) as f:
                 for line in f:
                     n += 1
                     try:
@@ -459,10 +467,10 @@ class Mailbox:
         os.replace(tmp, self.rx_path)
         self.rx_lines = len(lines)
 
-    def sync(self, since, limit=150):
+    def sync(self, since, limit=150, path=None, head=None):
         items, more = [], False
         try:
-            with open(self.rx_path) as f:
+            with open(path or self.rx_path) as f:
                 for line in f:
                     try:
                         it = json.loads(line)
@@ -476,13 +484,100 @@ class Mailbox:
                     items.append(it)
         except OSError:
             pass
-        return {"items": items, "more": more, "last": items[-1]["id"] if items else since, "head": self.last_id}
+        return {"items": items, "more": more, "last": items[-1]["id"] if items else since,
+                "head": self.last_id if head is None else head}
+
+    # ---------------------------------------------------------------- Chatverlauf der App
+    def add_own(self, msg, data=None):
+        """Selbst gesendete Nachricht der App merken, damit jedes Gerät an dieser Node den ganzen Verlauf sieht.
+        Gleiche Nachricht später noch einmal (neuer Status) = neuer Eintrag, die App nimmt den letzten."""
+        if not isinstance(msg, dict) or "c" not in msg:
+            raise ValueError("Nachricht fehlt")
+        fname = None
+        if data:
+            raw = base64.b64decode(data)
+            if len(raw) > 1024 * 1024:
+                raise ValueError("Datei größer als 1 MB")
+            base = os.path.basename(str(msg.get("file") or "datei").replace("\\", "/"))
+            fname = "own_%d_%s" % (int(time.time() * 1000), re.sub(r"[^A-Za-z0-9._-]", "_", base)[-60:])
+            with open(os.path.join(self.dir, "files", fname), "wb") as f:
+                f.write(raw)
+        with self.lock:
+            self.own_last += 1
+            item = {"id": self.own_last, "t": round(time.time(), 3), "msg": msg}
+            if fname:
+                item["fname"] = fname
+            with open(self.own_path, "a") as f:
+                f.write(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n")
+            self.own_lines += 1
+            if self.own_lines > OWN_KEEP + 1000:
+                self.own_lines = self._keep_lines(self.own_path, lambda it: True, OWN_KEEP)
+        return item["id"]
+
+    def file_get(self, name):
+        name = os.path.basename(str(name))
+        path = os.path.join(self.dir, "files", name)
+        if not name or not os.path.isfile(path):
+            raise ValueError("Datei nicht (mehr) auf der Node")
+        with open(path, "rb") as f:
+            return {"name": name, "data": base64.b64encode(f.read()).decode()}
+
+    def _keep_lines(self, path, keep, last=None):
+        """Datei zeilenweise filtern (und auf die letzten `last` Zeilen kürzen). Gibt die Zeilenzahl zurück."""
+        try:
+            with open(path) as f:
+                lines = f.readlines()
+        except OSError:
+            return 0
+        out = []
+        for line in lines:
+            try:
+                if keep(json.loads(line)):
+                    out.append(line)
+            except ValueError:
+                pass
+        if last is not None:
+            out = out[-last:]
+        if len(out) != len(lines):
+            tmp = path + ".neu"
+            with open(tmp, "w") as f:
+                f.writelines(out)
+            os.replace(tmp, path)
+        return len(out)
+
+    def prune(self):
+        """Alles löschen, was älter als die Aufbewahrungsdauer ist (Pakete, eigene Nachrichten, Dateien)."""
+        days = float(self.settings.get("keep_days") or 0)
+        if days <= 0:
+            return 0
+        cut = time.time() - days * 86400
+        with self.lock:
+            before = self.rx_lines + self.own_lines
+            self.rx_lines = self._keep_lines(self.rx_path, lambda it: it.get("t", 0) >= cut)
+            self.own_lines = self._keep_lines(self.own_path, lambda it: it.get("t", 0) >= cut)
+            gone = before - self.rx_lines - self.own_lines
+        fdir = os.path.join(self.dir, "files")
+        for fn in os.listdir(fdir):
+            p = os.path.join(fdir, fn)
+            try:
+                if os.path.isfile(p) and os.path.getmtime(p) < cut:
+                    os.remove(p)
+                    gone += 1
+            except OSError:
+                pass
+        if gone:
+            log.info("Postfach: %d alte Einträge gelöscht (Aufbewahrung %g Tage)", gone, days)
+        return gone
 
     def update_settings(self, new):
         with self.lock:
             for k in SETTINGS_DEFAULT:
                 if k in new:
-                    if k in ("radio", "loud_dbm") and isinstance(new[k], dict):
+                    if k == "app" and isinstance(new[k], dict):
+                        merged = dict(self.settings.get(k) or {})
+                        merged.update(new[k])
+                        self.settings[k] = merged
+                    elif k in ("radio", "loud_dbm") and isinstance(new[k], dict):
                         # je Modul: Werte eines gerade nicht verbundenen Moduls behalten
                         merged = dict(self.settings.get(k) or {})
                         merged.update(new[k])
@@ -1071,9 +1166,16 @@ class Mailbox:
 
     # ---------------------------------------------------------------- Aufräumen
     def _housekeeping(self):
+        last_prune = 0.0
         while True:
             time.sleep(60)
             now = time.time()
+            if now - last_prune > 3600:
+                last_prune = now
+                try:
+                    self.prune()
+                except Exception:
+                    log.exception("Postfach: Aufräumen")
             with self.lock:
                 self.seen = {k: t for k, t in self.seen.items() if now - t < 1800}
                 self.done_x = {k: t for k, t in self.done_x.items() if now - t < 3600}
@@ -1158,11 +1260,21 @@ class Mailbox:
     def handle(self, req):
         op = req.get("op")
         if op == "hello":
-            return {"version": 1, "caps": ["sync", "lrfile", "scan"], "head": self.last_id, "node": self.node_id,
+            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app"], "head": self.last_id,
+                    "own_head": self.own_last, "node": self.node_id,
                     "settings": self.settings, "jobs": [j.public() for j in self.jobs],
                     "scan": self.scan_result, "status": self.status()}
         if op == "settings":
-            return {"settings": self.update_settings(req.get("settings") or {})}
+            st = self.update_settings(req.get("settings") or {})
+            if "keep_days" in (req.get("settings") or {}):
+                threading.Thread(target=self.prune, daemon=True).start()
+            return {"settings": st}
+        if op == "own":
+            return {"id": self.add_own(req.get("msg"), req.get("data"))}
+        if op == "own_sync":
+            return self.sync(int(req.get("since", 0)), int(req.get("limit", 100)), self.own_path, self.own_last)
+        if op == "file_get":
+            return self.file_get(req.get("name"))
         if op == "sync":
             return self.sync(int(req.get("since", 0)), int(req.get("limit", 150)))
         if op == "send_file":
