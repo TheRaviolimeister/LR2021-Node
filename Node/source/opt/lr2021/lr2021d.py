@@ -36,6 +36,7 @@ from urllib.parse import urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lrmodem import build_frame, parse_frame, open_port, LrModem, load_firmware, OTA_MIN_VERSION  # noqa: E402
+import nodelang
 from nodeclock import CLOCK, mono  # noqa: E402
 from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
@@ -828,7 +829,8 @@ class Web(http.server.BaseHTTPRequestHandler):
 
     # ---- Hilfen
     def _json(self, obj, code=200):
-        body = json.dumps(obj, ensure_ascii=False).encode()
+        body = json.dumps(nodelang.tr_fields(obj, ("meldung", "fehler", "ausgabe", "bluetooth", "letzte_aktion")),
+                          ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -872,7 +874,7 @@ class Web(http.server.BaseHTTPRequestHandler):
             if not self._auth():
                 return
             rc, out = sh("journalctl", "-u", "lr2021d", "-n", "300", "--no-pager", "-o", "short-iso", timeout=10)
-            body = out.encode()
+            body = nodelang.tr_log(out).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -881,7 +883,8 @@ class Web(http.server.BaseHTTPRequestHandler):
             return
         if path == "/app" or path.startswith("/app/") or path.startswith("/ws/"):
             if not self.app.webapp_on():
-                body = "Die Web-App ist ausgeschaltet (App: Einstellungen → Node, oder hier im Verwaltungsbereich).".encode()
+                body = nodelang.tr("Die Web-App ist ausgeschaltet (App: Einstellungen → Node, oder hier im "
+                                   "Verwaltungsbereich).").encode()
                 self.send_response(404)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -1050,7 +1053,7 @@ def rollback(install_dir=INSTALL_DIR, backup_dir=BACKUP_DIR):
 def cli_update(path=None, do_rollback=False):
     """Kommandozeile: lr2021d.py --update DATEI | --rollback (für lr2021-update per SSH/SCP)."""
     if os.geteuid() != 0:
-        print("Bitte als root ausführen: sudo lr2021-update …", file=sys.stderr)
+        print(nodelang.tr("Bitte als root ausführen: sudo lr2021-update …"), file=sys.stderr)
         return 1
     try:
         if do_rollback:
@@ -1059,11 +1062,11 @@ def cli_update(path=None, do_rollback=False):
             with open(path, "rb") as f:
                 out = install_update(f.read())
     except (OSError, ValueError) as e:
-        print("FEHLER:", e, file=sys.stderr)
+        print(nodelang.tr("FEHLER: %s" % e), file=sys.stderr)
         return 2
-    print("\n".join(out))
+    print(nodelang.tr("\n".join(out)))
     rc, o = sh("systemctl", "restart", "lr2021d", timeout=60)
-    print("Dienst lr2021d neu gestartet" if rc == 0 else "Dienst-Neustart: %s" % o.strip())
+    print(nodelang.tr("Dienst lr2021d neu gestartet" if rc == 0 else "Dienst-Neustart: %s" % o.strip()))
     return 0
 
 
@@ -1114,6 +1117,7 @@ class App:
             "name": self.name,
             "kennung": self.nid,
             "version": VERSION,
+            "sprache": (self.box.settings.get("lang") if self.box else None) or None,
             "laufzeit_s": int(float(up.split()[0])) if rc == 0 else None,
             "uhr": {"zeit": int(time.time()), "quelle": CLOCK.source},
             "dienst_laufzeit_s": int(mono() - self.started),
@@ -1421,12 +1425,15 @@ def main():
                                                          "(benutzt lr2021-hotspot.service)")
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(levelname)s %(message)s")
+    nodelang.load_lang(a.config)
+    for h in logging.getLogger().handlers:
+        h.addFilter(nodelang.LogFilter())
     if a.update or a.rollback:
         sys.exit(cli_update(a.update, a.rollback))
     if a.hotspot_conf:
         cfg = Config(a.config)
         write_hotspot_conf(cfg, a.hotspot_conf)
-        print("Hotspot-Konfiguration %s geschrieben (SSID %s)" % (a.hotspot_conf, hotspot_ssid(cfg)))
+        print(nodelang.tr("Hotspot-Konfiguration %s geschrieben (SSID %s)" % (a.hotspot_conf, hotspot_ssid(cfg))))
         sys.exit(0)
     App(Config(a.config)).run()
 

@@ -28,6 +28,7 @@ import '../mesh/meshtastic.dart';
 import '../mesh/pki.dart';
 import 'coverage.dart';
 import 'models.dart';
+import '../fw_texts.dart';
 import '../i18n.dart';
 import '../core/plat.dart';
 
@@ -419,6 +420,7 @@ class NodeApp extends ChangeNotifier {
     settings.lang = lang;
     L.lang = lang;
     changed(save: true);
+    _boxSettingsSoon(); // Display, Web-Seite und Meldungen der Node in derselben Sprache
   }
 
   void changed({bool save = false}) {
@@ -1536,7 +1538,7 @@ class NodeApp extends ChangeNotifier {
         nb = NodeBox.overLink(l);
       }
       // Uhrzeit mitgeben: ohne Internet und GPS stellt die Node damit ihre Uhr
-      nb.hello = await nb.call('hello', {'time': DateTime.now().millisecondsSinceEpoch, 'tz': DateTime.now().timeZoneOffset.inMinutes});
+      nb.hello = await nb.call('hello', {'time': DateTime.now().millisecondsSinceEpoch, 'tz': DateTime.now().timeZoneOffset.inMinutes, 'lang': settings.lang});
       // Einstellungen, die zu dieser Node gehören, liegen auf der Node: zuerst übernehmen, dann erst verbinden
       // (sonst würde die App sie gleich mit ihren eigenen Werten überschreiben)
       _applyNodeApp(nb);
@@ -1626,6 +1628,7 @@ class NodeApp extends ChangeNotifier {
           'clear': settings.lrFileClear,
           'loud_dbm': loud,
           'radio': radio,
+          if (nb.caps.contains('lang')) 'lang': settings.lang,
           if (nb.caps.contains('keep')) 'keep_days': settings.keepDays,
           if (nb.caps.contains('app')) 'app': _nodeApp(),
           if (nb.caps.contains('mesh')) 'mesh': _meshCfg(),
@@ -2916,7 +2919,7 @@ class NodeApp extends ChangeNotifier {
       s.lastRxRssi = e.rssi;
       _onRx(s, e);
     } else if (e is LogEvent) {
-      _log(s.role, e.level >= 2 ? LogKind.err : (e.level == 1 ? LogKind.warn : LogKind.log), e.text);
+      _log(s.role, e.level >= 2 ? LogKind.err : (e.level == 1 ? LogKind.warn : LogKind.log), fwText(e.text));
     } else if (e is BootEvent) {
       if (e.info != null) s.info = e.info;
       _log(s.role, LogKind.warn, tr('ESP32 hat neu gestartet – stelle Betriebsart wieder ein'));

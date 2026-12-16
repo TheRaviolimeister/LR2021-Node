@@ -136,7 +136,7 @@ def main():
     try:
         old = termios.tcgetattr(fin)
     except termios.error:
-        print("Nur auf einer seriellen Konsole benutzbar.")
+        print("Nur auf einer seriellen Konsole benutzbar. / Only usable on a serial console.")
         return 1
     printk = None
     try:  # Kernel-Meldungen auf der Konsole abschalten (würden die Rahmen stören)

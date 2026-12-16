@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'voice_codec_stub.dart' if (dart.library.ffi) 'voice_codec_ffi.dart' as c2;
+import '../i18n.dart';
 
 /// Sprachnachrichten mit Codec2: WAV lesen/schreiben, auf 8 kHz bringen, packen/entpacken.
 /// Codec2 braucht 8 kHz, 16 bit, mono. 1600 bit/s = 200 Byte pro Sekunde (AAC 24 kbit/s: 3000 Byte).
@@ -24,7 +25,7 @@ class Voice {
   static ({Int16List pcm, int rate}) parseWav(Uint8List d) {
     final b = ByteData.sublistView(d);
     if (d.length < 12 || String.fromCharCodes(d.sublist(0, 4)) != 'RIFF' || String.fromCharCodes(d.sublist(8, 12)) != 'WAVE') {
-      throw const FormatException('keine WAV-Datei');
+      throw FormatException(tr('keine WAV-Datei'));
     }
     var pos = 12, rate = 8000, ch = 1, bits = 16;
     while (pos + 8 <= d.length) {
@@ -36,7 +37,7 @@ class Voice {
         rate = b.getUint32(body + 4, Endian.little);
         bits = b.getUint16(body + 14, Endian.little);
       } else if (id == 'data') {
-        if (bits != 16) throw FormatException('WAV mit $bits bit');
+        if (bits != 16) throw FormatException(tr('WAV mit {0} bit', [bits]));
         if (len == 0 || len == 0xFFFFFFFF || body + len > d.length) len = d.length - body; // Aufnahme nicht sauber beendet
         final frames = len ~/ (2 * ch);
         final out = Int16List(frames);

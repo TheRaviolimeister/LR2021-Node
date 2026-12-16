@@ -5,17 +5,20 @@
 #   sudo lr2021-update --rollback      (zur vorherigen Version zurück)
 set -e
 if [ "$(id -u)" != 0 ]; then exec sudo "$0" "$@"; fi
+# Sprache wie in der App eingestellt
+grep -q '"lang": *"de"' /etc/lr2021/node.json 2>/dev/null && DE=1 || DE=
+t() { if [ -n "$DE" ]; then echo "$1"; else echo "$2"; fi; }
 case "${1:-}" in
   ""|-h|--help)
-    echo "Aufruf: lr2021-update PAKET.tar.gz | --rollback"; exit 1 ;;
+    t "Aufruf: lr2021-update PAKET.tar.gz | --rollback" "Usage: lr2021-update PACKAGE.tar.gz | --rollback"; exit 1 ;;
   --rollback)
     # bewusst ohne Python – funktioniert auch, wenn die neue Version kaputt ist
     A=/opt/lr2021; B=/opt/lr2021.alt
-    [ -f "$B/lr2021d.py" ] || { echo "FEHLER: keine gesicherte Version in $B"; exit 2; }
+    [ -f "$B/lr2021d.py" ] || { t "FEHLER: keine gesicherte Version in $B" "ERROR: no saved version in $B"; exit 2; }
     rm -rf "$A.tausch"; mv "$A" "$A.tausch"; mv "$B" "$A"; mv "$A.tausch" "$B"
-    echo "Version getauscht: $A <-> $B"
-    systemctl restart lr2021d && echo "Dienst lr2021d neu gestartet"
+    t "Version getauscht: $A <-> $B" "Version swapped: $A <-> $B"
+    systemctl restart lr2021d && t "Dienst lr2021d neu gestartet" "Service lr2021d restarted"
     exit 0 ;;
 esac
-[ -f "$1" ] || { echo "FEHLER: Datei $1 nicht gefunden"; exit 2; }
+[ -f "$1" ] || { t "FEHLER: Datei $1 nicht gefunden" "ERROR: file $1 not found"; exit 2; }
 exec /usr/bin/python3 /opt/lr2021/lr2021d.py --update "$1"

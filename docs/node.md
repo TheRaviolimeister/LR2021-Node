@@ -134,6 +134,8 @@ same address cannot be used together.
 Buttons on the PCF8574 connect the pin to GND, LEDs go from 3.3 V through a resistor (330 Ω) to the pin.
 The settings are stored on the node; the devices also work without an app.
 
+The display, the web page and all messages of the node use the language set in the app (English or German).
+
 - The overlay `lr2021-i2c1` switches on I2C1 at 100 kHz. The bus is always **`/dev/i2c-1`**
   (the overlay sets the device tree alias `i2c1`; other I2C buses such as the PMIC bus get numbers from 2 up).
 - Scan the bus: `sudo i2cdetect -y 1` (package `i2c-tools`, included in the image).

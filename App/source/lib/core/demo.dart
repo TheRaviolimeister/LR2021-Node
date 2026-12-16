@@ -10,6 +10,7 @@ import 'bytes.dart';
 import 'frame.dart';
 import 'modem.dart';
 import 'transport.dart';
+import '../i18n.dart';
 
 /// Simuliertes Modem: spricht das echte Protokoll und erzeugt Funkverkehr,
 /// damit man die App ohne Hardware ausprobieren kann.
@@ -250,7 +251,7 @@ class DemoTransport implements Transport {
       Uint8List payload;
       if (k < 3) {
         port = Port.text;
-        payload = _utf8(_texts[_rnd.nextInt(_texts.length)]);
+        payload = _utf8(tr(_texts[_rnd.nextInt(_texts.length)]));
       } else if (k < 5) {
         port = Port.nodeinfo;
         payload = userPayload(peer.num, peer.long, peer.short, hwModel: peer.hw);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' show ln10, log, max, min;
 import 'dart:typed_data';
 
@@ -442,7 +443,7 @@ class ModemClient {
           break;
         case Evt.log:
           if (p.isEmpty) return;
-          _events.add(LogEvent(p[0], String.fromCharCodes(p.sublist(1)).trim()));
+          _events.add(LogEvent(p[0], utf8.decode(p.sublist(1), allowMalformed: true).trim()));
           break;
         case Evt.boot:
           _events.add(BootEvent(ModemInfo.parse(p)));

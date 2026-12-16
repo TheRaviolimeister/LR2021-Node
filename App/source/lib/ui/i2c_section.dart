@@ -142,10 +142,7 @@ class _I2cSectionState extends State<I2cSection> {
           'addr': d['addr'],
           'type': d['type'],
           'name': d['name'],
-          'opts': {
-            ...(d['opts'] as Map? ?? const {}).cast<String, dynamic>(),
-            if ((_kinds()[d['type']] as Map?)?['kind'] == 'display') 'lang': app.settings.lang,
-          },
+          'opts': d['opts'] ?? const {},
         }
     ];
     try {

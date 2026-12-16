@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -123,6 +123,46 @@ td.m{font-family:var(--mono)}
 <p class="hint">Änderungen fragen nach Benutzer (beliebig) und Passwort (Standard: lr2021node).</p>
 </main>
 <script>
+// Sprache wie in der App eingestellt (/api/status „sprache“), sonst wie der Browser
+const EN = {
+  'verbinde …': 'connecting …', 'Verbinden': 'Connect', 'Weg': 'Via', 'Adresse': 'Address', 'Hinweis': 'Note', 'WLAN': 'Wi-Fi',
+  'USB-C am Pi (Netzwerk über USB)': 'USB-C on the Pi (network over USB)',
+  'koppeln ohne PIN, serielle Kanäle 1 = A, 2 = B, 3 = GPS': 'pair without PIN, serial channels 1 = A, 2 = B, 3 = GPS',
+  'App: Funk → „Netzwerk (Pi)“, Adresse wie oben. Ports: 2021 = A, 2022 = B, 2023 = GPS, 22 = SSH, 80 = diese Seite.': 'App: Radio → “Network (Pi)”, address as above. Ports: 2021 = A, 2022 = B, 2023 = GPS, 22 = SSH, 80 = this page.',
+  'Web-App': 'Web app', 'Die RavCom-App im Browser, ohne Installation:': 'The RavCom app in the browser, nothing to install:',
+  '(Chat, Knoten, Karte, Funk – über diese Node).': '(chat, nodes, map, radio – through this node).',
+  'Zustand': 'State', 'Einschalten': 'Switch on', 'Ausschalten': 'Switch off', 'WLAN-Hotspot': 'Wi-Fi hotspot', 'Name (SSID)': 'Name (SSID)',
+  'Passwort (leer = unverändert)': 'Password (empty = unchanged)', 'Speichern': 'Save', 'Heim-WLAN (optional)': 'Home Wi-Fi (optional)',
+  'Ist ein Heim-WLAN eingetragen und erreichbar, verbindet sich die Node dorthin, sonst macht sie den Hotspot auf. Leerer Name = Heim-WLAN entfernen.': 'If a home Wi-Fi is set and in range, the node connects to it, otherwise it opens the hotspot. Empty name = remove the home Wi-Fi.',
+  'WLAN gerade': 'Wi-Fi now', 'Passwort': 'Password', 'Admin-Passwort (Weboberfläche)': 'Admin password (web interface)',
+  'Standard ist lr2021node – bitte ändern. Das Login-Passwort für SSH/Konsole änderst du per SSH mit': 'The default is lr2021node – please change it. Change the login password for SSH/console over SSH with',
+  'Neues Passwort (mind. 8 Zeichen)': 'New password (at least 8 characters)', 'Wiederholen': 'Repeat', 'Ändern': 'Change',
+  'ESP32 neu flashen': 'Flash the ESP32',
+  'Firmware-Datei (lr2021_modem_A.bin bzw. _B.bin, Adresse 0x0). Ab Firmware 1.2.0 über die Modem-Verbindung (kein Kabel nötig). Ältere Firmware einmalig: ESP32 per USB-Kabel (Buchse „UART“/„COM“) an die Node stecken, dann hier flashen.': 'Firmware file (lr2021_modem_A.bin or _B.bin, address 0x0). From firmware 1.2.0 on over the modem link (no cable needed). Older firmware, once: connect the ESP32 to the node with a USB cable (socket “UART”/“COM”), then flash here.',
+  'Datei': 'File', 'Auf ESP32 A': 'To ESP32 A', 'Auf ESP32 B': 'To ESP32 B', 'Node-Software aktualisieren': 'Update the node software',
+  'Update-Paket (.tar.gz) vom PC. Die alte Version bleibt gesichert.': 'Update package (.tar.gz) from the PC. The old version is kept as a backup.',
+  'Paket': 'Package', 'Einspielen': 'Install', 'Node neu starten': 'Reboot the node', 'Protokoll': 'Log', 'Laden': 'Load',
+  'Änderungen fragen nach Benutzer (beliebig) und Passwort (Standard: lr2021node).': 'Changes ask for a user (any) and the password (default: lr2021node).',
+  'Version {0} · läuft seit {1}': 'Version {0} · running for {1}', 'Uhr nicht gestellt': 'clock not set', 'Uhrenbaustein': 'clock chip',
+  'wird geflasht': 'being flashed', 'verbunden': 'connected', 'nicht gefunden': 'not found', 'Anschluss': 'Port', 'Funkchip': 'Radio chip', 'bereit': 'ready',
+  'Fehler': 'error', 'Chip-ID': 'Chip ID', 'Verbundene Programme': 'Connected programs', 'Kanal {0}': 'channel {0}', 'Fix': 'fix', 'sucht Satelliten': 'searching for satellites',
+  'keine Daten': 'no data', 'Satelliten': 'Satellites', 'Höhe': 'Altitude', 'WLAN „{0}“': 'Wi-Fi “{0}”', 'Adressen: ': 'Addresses: ', 'verbunden mit „{0}“': 'connected to “{0}”',
+  'aus': 'off', 'an': 'on', 'nicht installiert': 'not installed', 'keine Verbindung zur Node': 'no connection to the node', 'läuft …': 'working …', 'Passwort falsch': 'Wrong password',
+  'Fehler: ': 'Error: ', 'Passwörter stimmen nicht überein': 'The passwords do not match', 'Bitte zuerst eine .bin-Datei wählen': 'Please choose a .bin file first',
+  'Bitte zuerst ein Paket wählen': 'Please choose a package first'};
+let lang = '';
+const t = (s, ...a) => { let r = lang === 'de' ? s : (EN[s] ?? s); a.forEach((v, i) => r = r.replace(`{${i}}`, v)); return r; };
+const fixed = [];                                   // feste Texte der Seite: [Textknoten, deutscher Text]
+{
+  const w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const s = w.currentNode.data.trim(); if (EN[s]) fixed.push([w.currentNode, w.currentNode.data, s]); }
+}
+function setLang(l) {
+  if (l === lang) return;
+  lang = l; document.documentElement.lang = l;
+  for (const [n, raw, s] of fixed) if (n.isConnected) n.data = raw.replace(s, t(s));
+}
+setLang((navigator.language || 'en').startsWith('de') ? 'de' : 'en');
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '–').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const kv = (k, v) => `<div class="kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`;
@@ -133,70 +173,71 @@ async function load() {
   try {
     const r = await fetch('/api/status', {cache: 'no-store'});
     const s = await r.json();
+    if (s.sprache) setLang(s.sprache);
     $('name').textContent = s.name;
-    $('sub').textContent = `Version ${s.version} · läuft seit ${dur(s.laufzeit_s)}`
-      + (s.uhr ? ` · ${new Date(s.uhr.zeit * 1000).toLocaleString('de-DE')} (${({internet: 'Internet', gps: 'GPS', app: 'App'})[s.uhr.quelle] || 'Uhr nicht gestellt'})` : '');
+    $('sub').textContent = t('Version {0} · läuft seit {1}', s.version, dur(s.laufzeit_s))
+      + (s.uhr ? ` · ${new Date(s.uhr.zeit * 1000).toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB')} (${({internet: 'Internet', gps: 'GPS', app: 'App', rtc: t('Uhrenbaustein')})[s.uhr.quelle] || t('Uhr nicht gestellt')})` : '');
     $('temp').textContent = s.temperatur_c != null ? `CPU ${s.temperatur_c.toFixed(1)} °C` : '';
     for (const r of ['A','B']) {
       const m = s.modems[r];
       $('m'+r).querySelector('.body').innerHTML =
-        `<div class="big"><span class="dot ${m.verbunden?'on':''}"></span>${m.verbunden ? (m.wird_geflasht?'wird geflasht':'verbunden') : (m.wird_geflasht?'wird geflasht':'nicht gefunden')}</div>` +
-        kv('Anschluss', m.anschluss) + kv('Firmware', m.firmware) + kv('Funkchip', m.funkchip_ok == null ? '–' : (m.funkchip_ok ? 'bereit' : 'Fehler')) +
-        kv('Chip-ID', m.chip_id) + kv('Verbundene Programme', m.clients) + kv('TCP / Bluetooth', `${m.tcp} / Kanal ${m.bluetooth_kanal}`);
+        `<div class="big"><span class="dot ${m.verbunden?'on':''}"></span>${t(m.wird_geflasht ? 'wird geflasht' : m.verbunden ? 'verbunden' : 'nicht gefunden')}</div>` +
+        kv(t('Anschluss'), m.anschluss) + kv('Firmware', m.firmware) + kv(t('Funkchip'), m.funkchip_ok == null ? '–' : t(m.funkchip_ok ? 'bereit' : 'Fehler')) +
+        kv(t('Chip-ID'), m.chip_id) + kv(t('Verbundene Programme'), m.clients) + kv('TCP / Bluetooth', `${m.tcp} / ${t('Kanal {0}', m.bluetooth_kanal)}`);
     }
     const g = s.gps;
     $('gps').querySelector('.body').innerHTML =
-      `<div class="big"><span class="dot ${g.valid?'on':''}"></span>${!g.verbunden ? 'nicht gefunden' : (g.valid ? 'Fix' : (g.daten ? 'sucht Satelliten' : 'keine Daten'))}</div>` +
-      kv('Anschluss', g.anschluss) + kv('Satelliten', g.sats) +
-      kv('Position', g.lat != null ? `${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}` : '–') + kv('Höhe', g.alt != null ? g.alt.toFixed(0)+' m' : '–');
-    $('cWifiN').textContent = `WLAN „${s.wlan.ssid}“`;
+      `<div class="big"><span class="dot ${g.valid?'on':''}"></span>${t(!g.verbunden ? 'nicht gefunden' : (g.valid ? 'Fix' : (g.daten ? 'sucht Satelliten' : 'keine Daten')))}</div>` +
+      kv(t('Anschluss'), g.anschluss) + kv(t('Satelliten'), g.sats) +
+      kv('Position', g.lat != null ? `${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}` : '–') + kv(t('Höhe'), g.alt != null ? g.alt.toFixed(0)+' m' : '–');
+    $('cWifiN').textContent = t('WLAN „{0}“', s.wlan.ssid);
     $('cUsb').textContent = s.usb.adresse;
     $('cBt').textContent = s.bluetooth;
-    $('ips').textContent = 'Adressen: ' + Object.entries(s.adressen).map(([k,v]) => `${k} ${v.join(', ')}`).join(' · ');
-    $('wlanNow').textContent = s.wlan.aktiv ? (s.wlan.aktiv === 'LR2021-Hotspot' ? 'Hotspot' : `verbunden mit „${s.wlan.heim_wlan || s.wlan.aktiv}“`) : 'aus';
+    $('ips').textContent = t('Adressen: ') + Object.entries(s.adressen).map(([k,v]) => `${k} ${v.join(', ')}`).join(' · ');
+    $('wlanNow').textContent = s.wlan.aktiv ? (s.wlan.aktiv === 'LR2021-Hotspot' ? 'Hotspot' : t('verbunden mit „{0}“', s.wlan.heim_wlan || s.wlan.aktiv)) : t('aus');
     const w = s.web_app || {};
-    $('waNow').textContent = !w.installiert ? 'nicht installiert' : (w.an ? 'an' : 'aus');
-    $('waBtn').textContent = w.an ? 'Ausschalten' : 'Einschalten';
+    $('waNow').textContent = t(!w.installiert ? 'nicht installiert' : (w.an ? 'an' : 'aus'));
+    $('waBtn').textContent = t(w.an ? 'Ausschalten' : 'Einschalten');
     $('waBtn').dataset.an = w.an ? '1' : '';
     $('waBtn').disabled = !w.installiert;
     if (firstLoad) { $('ssid').value = s.wlan.ssid; $('cssid').value = s.wlan.heim_wlan || ''; firstLoad = false; }
-  } catch (e) { $('sub').textContent = 'keine Verbindung zur Node'; }
+  } catch (e) { $('sub').textContent = t('keine Verbindung zur Node'); }
 }
 
 async function post(url, body, out, type) {
-  out.className = 'msg'; out.textContent = 'läuft …';
+  out.className = 'msg'; out.textContent = t('läuft …');
   try {
     const r = await fetch(url, {method: 'POST', body, headers: type ? {'Content-Type': type} : {}});
-    if (r.status === 401) { out.className = 'msg err'; out.textContent = 'Passwort falsch'; return; }
+    if (r.status === 401) { out.className = 'msg err'; out.textContent = t('Passwort falsch'); return; }
     const j = await r.json();
     out.className = 'msg ' + (j.ok ? 'okc' : 'err');
     out.textContent = (j.meldung || '') + (j.ausgabe ? '\n\n' + j.ausgabe : '');
-  } catch (e) { out.className = 'msg err'; out.textContent = 'Fehler: ' + e; }
+  } catch (e) { out.className = 'msg err'; out.textContent = t('Fehler: ') + e; }
 }
 
 $('wifiBtn').onclick = () => post('/api/wifi', JSON.stringify({ssid: $('ssid').value, psk: $('psk').value}), $('wifiMsg'), 'application/json');
 $('clientBtn').onclick = () => post('/api/wlan', JSON.stringify({ssid: $('cssid').value, psk: $('cpsk').value}), $('clientMsg'), 'application/json');
 $('pwBtn').onclick = () => {
-  if ($('pw1').value !== $('pw2').value) { $('pwMsg').className = 'msg err'; $('pwMsg').textContent = 'Passwörter stimmen nicht überein'; return; }
+  if ($('pw1').value !== $('pw2').value) { $('pwMsg').className = 'msg err'; $('pwMsg').textContent = t('Passwörter stimmen nicht überein'); return; }
   post('/api/password', JSON.stringify({password: $('pw1').value}), $('pwMsg'), 'application/json');
 };
 for (const r of ['A','B']) $('flash'+r).onclick = async () => {
   const f = $('espFile').files[0];
-  if (!f) { $('espMsg').className = 'msg err'; $('espMsg').textContent = 'Bitte zuerst eine .bin-Datei wählen'; return; }
+  if (!f) { $('espMsg').className = 'msg err'; $('espMsg').textContent = t('Bitte zuerst eine .bin-Datei wählen'); return; }
   const b = $('flash'+r); b.disabled = true;
   await post('/api/esp/' + r, f, $('espMsg'), 'application/octet-stream');
   b.disabled = false; load();
 };
 $('updBtn').onclick = async () => {
   const f = $('updFile').files[0];
-  if (!f) { $('updMsg').className = 'msg err'; $('updMsg').textContent = 'Bitte zuerst ein Paket wählen'; return; }
+  if (!f) { $('updMsg').className = 'msg err'; $('updMsg').textContent = t('Bitte zuerst ein Paket wählen'); return; }
   await post('/api/update', f, $('updMsg'), 'application/octet-stream');
 };
 $('waBtn').onclick = async () => { await post('/api/webapp', JSON.stringify({an: !$('waBtn').dataset.an}), $('waMsg'), 'application/json'); load(); };
 $('rebootBtn').onclick = () => post('/api/reboot', '{}', $('updMsg'), 'application/json');
 $('logBtn').onclick = async () => {
   const r = await fetch('/api/log');
-  $('log').textContent = r.status === 401 ? 'Passwort falsch' : await r.text();
+  $('log').textContent = r.status === 401 ? t('Passwort falsch') : await r.text();
 };
 load(); setInterval(load, 3000);
 </script>

@@ -1246,4 +1246,14 @@ const Map<String, String> enTexts = {
   'An die I²C-Buchsen der Trägerplatine passen kleine Displays, Sensoren, eine Uhr oder Taster. Gerät anstecken, in den Einstellungen auf das Plus tippen und suchen lassen. Danach festlegen, was das Display zeigt oder wofür ein Messwert benutzt wird.':
       'Small displays, sensors, a clock or buttons fit the I²C sockets of the carrier board. Plug in the device, tap the plus in the settings and let the node search. Then choose what the display shows or what a reading is used for.',
   'I²C-Geräte einrichten': 'Set up I²C devices',
+  'keine': 'none',
+  'keine WAV-Datei': 'not a WAV file',
+  'WAV mit {0} bit': 'WAV with {0} bit',
+  'Kachel nicht verfügbar': 'tile not available',
+  'ungültiger öffentlicher Schlüssel': 'invalid public key',
+  'Moin in die Runde': 'Hello everyone',
+  'Signaltest, wer hört mich?': 'Signal test, who can hear me?',
+  'Bin am Turm, Empfang sehr gut': 'I am at the tower, very good reception',
+  'Akku bei 60 %, melde mich später': 'Battery at 60 %, talk to you later',
+  '73 und gute Nacht': '73 and good night',
 };

@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'coords.dart';
 import '../core/plat.dart';
+import '../i18n.dart';
 
 /// Kartenebenen. Jede angesehene Kachel wird auf der Festplatte gespeichert und
 /// funktioniert danach ohne Internet. Größere Gebiete lassen sich vorab laden.
@@ -247,7 +248,7 @@ class _CachedTileImage extends ImageProvider<_CachedTileImage> {
       Timer(const Duration(seconds: 20), () => PaintingBinding.instance.imageCache.evict(this));
       return decode(await ui.ImmutableBuffer.fromUint8List(up));
     }
-    throw StateError('Kachel nicht verfügbar');
+    throw StateError(tr('Kachel nicht verfügbar'));
   }
 
   Future<Uint8List?> _fromParent() async {

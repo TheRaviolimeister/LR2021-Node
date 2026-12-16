@@ -6,6 +6,7 @@ sens Messwerte, conn Verbindung. Braucht python3-pil und die DejaVu-Schriften (i
 import logging
 import time
 
+import nodelang
 from nodeclock import CLOCK, mono
 
 log = logging.getLogger("lr2021d.oled")
@@ -182,7 +183,7 @@ class Display:
                 else:
                     self.page, self.sub = (self.page + 1) % len(self.pages), 0
             name = self.pages[self.page]
-        key = (name, self.page, self.sub, int(now), len(self.hub.msgs))
+        key = (nodelang.lang(), name, self.page, self.sub, int(now), len(self.hub.msgs))
         if key != self.drawn or self.frame is None:          # höchstens einmal je Sekunde neu zeichnen
             self.drawn = key
             self.show(self.render(name))
@@ -192,7 +193,7 @@ class Display:
 
     # ------------------------------------------------------------ Zeichnen
     def tr(self, s):
-        return EN.get(s, s) if self.o.get("lang") == "en" else s
+        return s if nodelang.lang() == "de" else EN.get(s, s)
 
     def font(self, size, bold=False):
         k = (size, bold)

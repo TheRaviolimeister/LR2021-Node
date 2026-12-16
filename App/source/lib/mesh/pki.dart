@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 
 import 'aes.dart';
+import '../i18n.dart';
 
 /// Meshtastic-PKI (ab Firmware 2.5): Direktnachrichten sind Ende-zu-Ende verschlüsselt.
 ///   Schlüssel = SHA256(X25519(eigener privater Schlüssel, öffentlicher Schlüssel der Gegenstelle))
@@ -103,7 +104,7 @@ Uint8List pkiPublicFromPrivate(List<int> priv) => x25519(priv, _base);
 /// Gemeinsamer AES-Schlüssel mit einer Gegenstelle.
 Uint8List pkiSharedKey(List<int> myPriv, List<int> peerPub) {
   final s = x25519(myPriv, peerPub);
-  if (s.every((b) => b == 0)) throw ArgumentError('ungültiger öffentlicher Schlüssel');
+  if (s.every((b) => b == 0)) throw ArgumentError(tr('ungültiger öffentlicher Schlüssel'));
   return Uint8List.fromList(crypto.sha256.convert(s).bytes);
 }
 

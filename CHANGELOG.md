@@ -9,6 +9,8 @@
   8-pin expander for buttons and LEDs (PCF8574). Needs node software 1.6.
 - **Display on the node:** overview, clock, last message, radio, readings and connection. Pages, brightness, night
   hours, switching off when idle and rotation are set in the app.
+- **One language everywhere:** the display, the node's web page, its messages, log and update output now follow the
+  language set in the app (English or German). Messages from the ESP32 firmware are shown in that language, too.
 - **Use of the readings:** show on the display, send to the mesh (off by default), report the battery of the node;
   a DS3231 keeps the time while the node is switched off.
 - **Node fixed:** after switching the node on (or a power cut) the radio modules kept their factory settings until an

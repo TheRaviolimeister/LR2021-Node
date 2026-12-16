@@ -29,6 +29,7 @@ import time
 from lrmodem import LrModem, ModemError, build_frame
 from i2cdev import I2cHub, clean_devices
 from meshnode import MeshNode
+import nodelang
 from nodeclock import CLOCK, mono
 
 log = logging.getLogger("lr2021d.postfach")
@@ -56,6 +57,7 @@ SETTINGS_DEFAULT = {
     "radio": {},               # Rolle -> zuletzt von der App eingestellte LoRa-Werte (nach ESP-Neustart wieder setzen)
     "keep_days": 0,            # Nachrichten und Dateien so viele Tage aufbewahren (0 = unbegrenzt)
     "app": {},                 # Einstellungen der App, die zu dieser Node gehören (Korrektur, Betriebsarten, Namen …)
+    "lang": "",                # Sprache der Node (de/en) wie in der App, leer = noch nicht eingestellt
     "tz_min": 0,               # Abstand der Ortszeit zu UTC in Minuten (von der App, für die Anzeige)
     "i2c": [],                 # Geräte am I²C-Anschluss (i2cdev.py)
     "mesh": {},                # Meshtastic auf der Node (meshnode.py): Kanäle, Namen, Schlüssel, Weiterleiten …
@@ -474,7 +476,7 @@ class Mailbox:
     def status(self):
         with self.lock:
             return {"pakete": self.rx_lines, "letzte_id": self.last_id,
-                    "auftraege": [j.public() for j in self.jobs if j.finished_at is None],
+                    "auftraege": [nodelang.tr_fields(j.public()) for j in self.jobs if j.finished_at is None],
                     "lr_modul": self.settings.get("lr_role"), "rufzeichen": self.settings.get("callsign"),
                     "app_verbunden": len(self.clients), "suche": bool(self.scanning),
                     "meshtastic": self.mesh.status()}
@@ -666,6 +668,7 @@ class Mailbox:
                     else:
                         self.settings[k] = new[k]
             self.cfg.update(mailbox=self.settings)
+        nodelang.set_lang(self.settings.get("lang"))
         return dict(self.settings)
 
     # ---------------------------------------------------------------- Empfang
@@ -1022,7 +1025,7 @@ class Mailbox:
         if not force and now - getattr(job, "_pushed", 0) < 0.5:
             return
         job._pushed = now
-        self._push({"op": "job", "job": job.public()})
+        self._push({"op": "job", "job": nodelang.tr_fields(job.public())})
 
     def _set(self, job, state=None, info=None, progress=None):
         if state is not None:
@@ -1370,7 +1373,7 @@ class Mailbox:
                     try:
                         req = json.loads(line)
                     except ValueError:
-                        c.send({"op": "error", "error": "kein JSON"})
+                        c.send(nodelang.tr_fields({"op": "error", "error": "kein JSON"}))
                         continue
                     try:
                         resp = self.handle(req)
@@ -1380,7 +1383,7 @@ class Mailbox:
                     resp.setdefault("op", req.get("op"))
                     if "rid" in req:
                         resp["rid"] = req["rid"]
-                    c.send(resp)
+                    c.send(nodelang.tr_fields(resp))
         except OSError:
             pass
         finally:
@@ -1392,6 +1395,8 @@ class Mailbox:
 
     def handle(self, req):
         op = req.get("op")
+        if op == "hello" and req.get("lang") in ("de", "en") and req["lang"] != self.settings.get("lang"):
+            self.update_settings({"lang": req["lang"]})
         if op in ("hello", "time") and isinstance(req.get("time"), (int, float)):
             CLOCK.offer("app", req["time"] / 1000.0)          # Uhrzeit des Handys/PCs in ms
             tz = req.get("tz")
@@ -1400,9 +1405,9 @@ class Mailbox:
         if op == "time":
             return {"t": time.time(), "source": CLOCK.source}
         if op == "hello":
-            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app", "security", "mesh", "i2c"], "head": self.last_id,
+            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app", "security", "mesh", "i2c", "lang"], "head": self.last_id,
                     "own_head": self.own_last, "node": self.node_id,
-                    "settings": self.settings, "jobs": [j.public() for j in self.jobs],
+                    "settings": self.settings, "jobs": [nodelang.tr_fields(j.public()) for j in self.jobs],
                     "scan": self.scan_result, "status": self.status(),
                     "security": self.node.security() if self.node else None}
         if op == "settings":
@@ -1436,7 +1441,7 @@ class Mailbox:
             job = self.add_file_job(role, data, req.get("name", "datei"), req.get("mime", ""), req.get("opts") or {})
             return {"job": job.public()}
         if op == "jobs":
-            return {"jobs": [j.public() for j in self.jobs]}
+            return {"jobs": [nodelang.tr_fields(j.public()) for j in self.jobs]}
         if op == "cancel":
             return {"ok": self.cancel(req.get("id"))}
         if op == "scan":

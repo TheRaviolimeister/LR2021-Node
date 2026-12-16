@@ -244,7 +244,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 'all': tr('alle Pakete'),
                 'local': tr('nur eigene Kanäle'),
                 'known': tr('nur bekannte Knoten'),
-                'none': 'keine',
+                'none': tr('keine'),
               }, (v) => st.rebroadcast = v),
             ),
           ]),
