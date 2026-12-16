@@ -3,7 +3,7 @@
 # RavCom by Raviolimeister (RAV1805) – PolyForm Noncommercial 1.0.0, see NOTICE.
 
 $ErrorActionPreference = 'Stop'
-$Repo = 'TheRaviolimeister/LR2021-Node'
+$Repo = 'TheRaviolimeister/RavCom'
 $Cache = Join-Path $env:LOCALAPPDATA 'RavCom\Flasher'
 New-Item -ItemType Directory -Force -Path $Cache | Out-Null
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

@@ -16,7 +16,7 @@ import 'plat.dart';
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.10.1');
 
 /// GitHub-Repository mit den Releases (beim Bauen per --dart-define=UPDATE_REPO=besitzer/name gesetzt).
-const updateRepo = String.fromEnvironment('UPDATE_REPO', defaultValue: 'TheRaviolimeister/LR2021-Node');
+const updateRepo = String.fromEnvironment('UPDATE_REPO', defaultValue: 'TheRaviolimeister/RavCom');
 
 class UpdateInfo {
   final String version, notes, assetName, assetUrl, pageUrl;

@@ -42,7 +42,7 @@ The app updates itself from there, the node updates its ESP32 modems by itself.
 
 ## Quick start
 
-1. Download **RavCom-Flasher.zip** from the [latest release](https://github.com/TheRaviolimeister/LR2021-Node/releases/latest),
+1. Download **RavCom-Flasher.zip** from the [latest release](https://github.com/TheRaviolimeister/RavCom/releases/latest),
    unpack it and start `RavCom-Flasher.bat` (Windows asks for administrator rights).
 2. Choose **Orange Pi – SD card**, pick the card, press *Flash*. The newest node software is downloaded and verified.
 3. New ESP32 boards only: choose **ESP32 A – 868 MHz** or **ESP32 B – 433 MHz**, plug the USB cable into the

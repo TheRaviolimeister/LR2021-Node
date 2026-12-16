@@ -1,7 +1,7 @@
 RavCom (formerly LR2021 Node)
 Copyright (C) 2026 Raviolimeister (RAV1805)
 
-Required Notice: Copyright (C) 2026 Raviolimeister (RAV1805) - RavCom (https://github.com/TheRaviolimeister/LR2021-Node)
+Required Notice: Copyright (C) 2026 Raviolimeister (RAV1805) - RavCom (https://github.com/TheRaviolimeister/RavCom)
 
 LICENCES
   Software, firmware and app (everything except the hardware documentation):
@@ -15,7 +15,7 @@ LICENCES
   - You may build, use, study and change RavCom and reuse parts of it in your own projects - for
     noncommercial purposes only.
   - You must credit the original: "RavCom by Raviolimeister (RAV1805)" with a link to
-    https://github.com/TheRaviolimeister/LR2021-Node - in the documentation and, for programs with a user
+    https://github.com/TheRaviolimeister/RavCom - in the documentation and, for programs with a user
     interface, in an "about" or settings screen. Keep the "Required Notice" line above in every copy.
   - Commercial use (selling devices, boards, kits or software, paid services) needs written permission from
     the author. Ask via the GitHub project.

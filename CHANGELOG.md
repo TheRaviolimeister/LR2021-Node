@@ -240,7 +240,7 @@
   also published in the branch `dist` (reachable via raw.githubusercontent.com and jsDelivr); the app
   falls back to it automatically and verifies every download with SHA-256
 - The AltStore/SideStore source moved to
-  `https://raw.githubusercontent.com/TheRaviolimeister/LR2021-Node/dist/altstore-source.json`
+  `https://raw.githubusercontent.com/TheRaviolimeister/RavCom/dist/altstore-source.json`
 
 ## 1.6.2
 
