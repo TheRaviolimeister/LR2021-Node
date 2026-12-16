@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,20 @@ import 'package:lr2021_app/mesh/lr_file.dart';
 import 'package:lr2021_app/mesh/lr_radio.dart';
 
 void main() {
+  test('verfälschte Dateiteile werden verworfen', () {
+    for (final len in [1, 150, 213, 214, 900, 16345, 120000]) {
+      for (final c in FileChunk.split(Uint8List(len), 'image/jpeg', 'bild.jpg', 5)) {
+        expect(FileChunk.parse(c), isNotNull, reason: '$len B');
+      }
+    }
+    final rnd = Random(1);
+    var kept = 0;
+    for (var i = 0; i < 20000; i++) {
+      if (FileChunk.parse(Uint8List.fromList([for (var k = 0; k < 130; k++) rnd.nextInt(256)])) != null) kept++;
+    }
+    expect(kept, 0);
+  });
+
   test('Datei in Stücke teilen und wieder zusammensetzen', () {
     final data = Uint8List.fromList(List<int>.generate(1000, (i) => i * 7 & 0xFF));
     final chunks = FileChunk.split(data, 'image/jpeg', 'bild.jpg', 0x1234);

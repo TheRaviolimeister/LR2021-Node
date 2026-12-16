@@ -1004,16 +1004,7 @@ class NodeApp extends ChangeNotifier {
           await c.setLora(shifted);
         } catch (_) {}
       }
-      // „beschäftigt“ (sendet gerade, z. B. ein Paket der Node): kurz warten und noch einmal
-      for (var i = 0;; i++) {
-        try {
-          await c.setLora(cfg);
-          break;
-        } on ModemError catch (e) {
-          if (e.status != -4 || i >= 10) rethrow;
-          await Future<void>.delayed(const Duration(milliseconds: 700));
-        }
-      }
+      await _setLora(c, cfg);
       await _rxOn(c);
       s.holdStandby = false;
       s.config = await c.config();
@@ -1054,9 +1045,23 @@ class NodeApp extends ChangeNotifier {
       notifyListeners();
       return null;
     } catch (e) {
-      _log(s.role, LogKind.err, '$what fehlgeschlagen', '$e');
+      _log(s.role, LogKind.err, tr('{0} fehlgeschlagen', [what]), '$e');
       notifyListeners();
       return '$e';
+    }
+  }
+
+  /// Funkwerte setzen. Solange das Modul selbst oder das Modul daneben sendet, lehnt der Funkchip das ab
+  /// (beschäftigt bzw. Kalibrierung gescheitert) – dann kurz warten und noch einmal.
+  Future<void> _setLora(ModemClient c, LoraCfg cfg) async {
+    for (var i = 0;; i++) {
+      try {
+        await c.setLora(cfg);
+        return;
+      } on ModemError catch (e) {
+        if ((e.status != -4 && e.status != -8) || i >= 10) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+      }
     }
   }
 
@@ -2362,7 +2367,7 @@ class NodeApp extends ChangeNotifier {
         ..freqHz = t.freqHz + 30000000
         ..powerDbm = 0); // Frequenzsprung >= 20 MHz: Empfangsteil wird kalibriert
     } catch (_) {}
-    await c.setLora(t);
+    await _setLora(c, t);
     await _rxOn(c);
     s.on24 = true;
     try {
@@ -3029,6 +3034,7 @@ class NodeApp extends ChangeNotifier {
   }
 
   void _onMeshtastic(ModemSlot s, RxEvent e) {
+    if (LrPacket.parse(e.data) != null) return; // eigenes LR-Funk-Protokoll, nie als Meshtastic weiterleiten
     final p = MtPacket.parse(e.data);
     if (p == null) {
       _log(s.role, LogKind.rx, tr('Kein Meshtastic-Paket ({0} B)', [e.data.length]), '${_sig(e)}  ${hex(e.data)}');

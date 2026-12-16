@@ -32,10 +32,22 @@ class FileChunk {
         mime = utf8.decode(r.bytes(r.u8()), allowMalformed: true);
         name = utf8.decode(r.bytes(r.u8()), allowMalformed: true);
       }
-      return FileChunk(xfer, size, idx, count, r.rest(), mime: mime, name: name);
+      final data = r.rest();
+      if (!_plausible(size, idx, count, data.length)) return null;
+      return FileChunk(xfer, size, idx, count, data, mime: mime, name: name);
     } catch (_) {
       return null;
     }
+  }
+
+  /// Passt die Länge eines Stücks zur gemeldeten Dateigröße und Anzahl? Sonst ist das Paket verfälscht, und für
+  /// eine Datei, die es gar nicht gibt, würden minutenlang fehlende Teile angefordert.
+  static bool _plausible(int size, int idx, int count, int n) {
+    if (size <= 0 || size > 4 * 1024 * 1024 || n == 0 || n > size) return false;
+    if (count == 1) return n == size;
+    // mittlere Stücke sind alle gleich lang, das erste ist kürzer (mindestens 40 B)
+    if (idx > 0 && idx < count - 1) return (count - 2) * n + 40 < size && size <= count * n;
+    return (count - 2) * 40 < size && size <= count * 255;
   }
 
   static Uint8List build(int xfer, int size, int idx, int count, List<int> data, {String mime = '', String name = ''}) {

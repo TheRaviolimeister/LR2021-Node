@@ -22,6 +22,9 @@
 - **Noise at the location** is shown for both modules (Radio → Modem) – useful for finding a good antenna position.
 - **Firmware update fixed:** on nodes without a GPS receiver the search for one disturbed the firmware update of the
   ESP32, which then failed.
+- LR radio packets are never relayed as Meshtastic packets any more.
+- Damaged file parts are discarded; they could make a node request parts of a file that does not exist for several minutes.
+- Changing the radio settings is repeated when the module next to it is transmitting (the calibration of the radio chip fails during that time).
 
 ## 1.10.1
 

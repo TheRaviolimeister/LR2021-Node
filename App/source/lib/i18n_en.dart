@@ -1256,4 +1256,5 @@ const Map<String, String> enTexts = {
   'Bin am Turm, Empfang sehr gut': 'I am at the tower, very good reception',
   'Akku bei 60 %, melde mich später': 'Battery at 60 %, talk to you later',
   '73 und gute Nacht': '73 and good night',
+  '{0} fehlgeschlagen': '{0} failed',
 };

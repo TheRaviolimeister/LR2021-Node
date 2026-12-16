@@ -667,6 +667,8 @@ class MeshNode:
         roles = self.roles()
         if role not in roles or ev.get("crc_error"):
             return
+        if bytes(ev["data"][:3]) == b"LR\x01":          # eigenes LR-Funk-Protokoll, nie als Meshtastic weiterleiten
+            return
         p = parse(ev["data"])
         me = self.me
         if p is None or p.frm == me or not me:

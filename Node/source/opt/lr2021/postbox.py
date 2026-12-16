@@ -109,10 +109,24 @@ def chunk_parse(body):
             nl = body[i]
             name = body[i + 1:i + 1 + nl].decode("utf-8", "replace")
             i += 1 + nl
-        return {"xfer": xfer, "size": size, "idx": idx, "count": count, "mime": mime, "name": name,
-                "data": bytes(body[i:])}
+        data = bytes(body[i:])
+        if not chunk_plausible(size, idx, count, len(data)):
+            return None
+        return {"xfer": xfer, "size": size, "idx": idx, "count": count, "mime": mime, "name": name, "data": data}
     except (IndexError, struct.error):
         return None
+
+
+def chunk_plausible(size, idx, count, n):
+    """Passt die Länge eines Stücks zur gemeldeten Dateigröße und Anzahl? Sonst ist das Paket verfälscht, und für
+    eine Datei, die es gar nicht gibt, würden minutenlang fehlende Teile angefordert."""
+    if not 0 < size <= 4 * 1024 * 1024 or n == 0 or n > size:
+        return False
+    if count == 1:
+        return n == size
+    if 0 < idx < count - 1:             # mittlere Stücke sind alle gleich lang, das erste kürzer (mind. 40 B)
+        return (count - 2) * n + 40 < size <= count * n
+    return (count - 2) * 40 < size <= count * 255
 
 
 def chunk_build(xfer, size, idx, count, data, mime="", name=""):
@@ -330,6 +344,19 @@ class NodeModem(LrModem):
 
 
 def apply_cfg(m, c, power=None, freq_mhz=None):
+    """LoRa-Einstellung setzen. Solange das Modul selbst oder das Modul daneben sendet, lehnt der Funkchip das ab
+    (beschäftigt bzw. Kalibrierung gescheitert) – dann kurz warten und noch einmal."""
+    for attempt in range(10):
+        try:
+            _apply_cfg(m, c, power, freq_mhz)
+            return
+        except ModemError as e:
+            if e.status not in (-4, -8) or attempt == 9:
+                raise
+            time.sleep(0.5 + random.random() * 0.5)
+
+
+def _apply_cfg(m, c, power=None, freq_mhz=None):
     """LoRa-Einstellung aus einem config()-Ergebnis (oder den von der App gemeldeten Werten) setzen."""
     if "freq_hz" in c:                  # Format der App
         m.set_lora((freq_mhz or c["freq_hz"] / 1e6), c["bw_hz"] / 1e3, c["sf"], c["cr"], c["sync"],
