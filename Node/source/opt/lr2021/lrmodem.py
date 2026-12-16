@@ -546,6 +546,10 @@ class LrModem:
             c = struct.unpack("<hhhhB", bytes(p[12:21]))
             d.update(pa_gain_db=c[0] / 10, filter_loss_db=c[1] / 10, lna_gain_db=c[2] / 10,
                      bypass_loss_db=c[3] / 10, calibrated=bool(c[4] & 1), cal_saved=bool(c[4] & 2))
+        if len(p) >= 24:                                   # ab 1.2.4: Empfänger des LR2021 (auch ohne Frontend)
+            b, n = struct.unpack("<Bh", bytes(p[21:24]))
+            d.update(rx_boost=bool(b & 1), rx_boost_mode=("automatisch", "an", "aus", "?")[(b >> 1) & 3],
+                     noise_chip_dbm=n / 10 if n else None)
         return d
 
     def fe(self):
@@ -553,10 +557,12 @@ class LrModem:
         return self._decode_fe(self.request(CMD["FE_GET"]))
 
     def set_fe(self, lna_mode=None, save=True, pa_gain=None, filter_loss=None, lna_gain=None, bypass_loss=None,
-               defaults=False):
+               defaults=False, boost=None):
         """LNA: 0 automatisch, 1 an, 2 aus, None = unverändert.
-        Kalibrierung (Firmware ab 1.2.0) in dB, None = unverändert; defaults=True setzt die Werkswerte."""
-        payload = bytes([0xFF if lna_mode is None else lna_mode, (1 if save else 0) | (2 if defaults else 0)])
+        Kalibrierung (Firmware ab 1.2.0) in dB, None = unverändert; defaults=True setzt die Werkswerte.
+        boost (Firmware ab 1.2.4, auch ohne Frontend): Rx-Boost 0 automatisch, 1 an, 2 aus; wird nicht gespeichert."""
+        payload = bytes([0xFF if lna_mode is None else lna_mode, (1 if save else 0) | (2 if defaults else 0) |
+                         (0 if boost is None else 4 | (boost << 3))])
         cal = (pa_gain, filter_loss, lna_gain, bypass_loss)
         if any(v is not None for v in cal):
             payload += struct.pack("<hhhh", *(FE_CAL_KEEP if v is None else int(round(v * 10)) for v in cal))

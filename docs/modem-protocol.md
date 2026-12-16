@@ -38,7 +38,7 @@ COBS( type | seq | payload … | crc_lo | crc_hi )  0x00
 | 0x14 FACTORY | – | – (erase stored settings, restart) |
 | 0x15 SET_AUTORX | u8 0/1 | – |
 | 0x16 FE_GET | – | FeInfo (868 MHz front end of the carrier board; ESP32 A, firmware ≥ 1.1.0) |
-| 0x17 FE_SET | u8 lna_mode (0 automatic, 1 on, 2 off, 0xFF unchanged), u8 flags (bit0 save, bit1 calibration back to factory values), optionally FeCal (firmware ≥ 1.2.0) | FeInfo; status −11 if there is no front end, −3 if a value is out of range, −4 while a packet is being transmitted |
+| 0x17 FE_SET | u8 lna_mode (0 automatic, 1 on, 2 off, 0xFF unchanged), u8 flags (bit0 save, bit1 calibration back to factory values, from 1.2.4 bit2 = set the receive boost to bits 3-4: 0 automatic, 1 on, 2 off; not stored, works without a front end), optionally FeCal (firmware ≥ 1.2.0) | FeInfo; status −11 if there is no front end, −3 if a value is out of range, −4 while a packet is being transmitted |
 | 0x20 TX | u8 flags (bit0 = LBT), u16 tx_id, 1–255 bytes data | – (packet queued, max. 8). Result arrives as EVT_TX_DONE |
 | 0x21 RX_START | – | – receive continuously, also after every transmission |
 | 0x22 STANDBY | – | – |
@@ -92,13 +92,16 @@ InfoBlock(31 B): u8 proto, u8 fw_major, u8 fw_minor, u8 fw_patch, char role ('A'
 Stats    (36 B): u32 rx_ok, rx_crc_err, tx_ok, tx_fail, tx_rejected, airtime_total_ms,
                  airtime_hour_ms, link_bad_frames, cad_busy
 
-FeInfo   (21 B): u8 present, u8 lna_mode (0 automatic, 1 on, 2 off), u8 lna_on, u8 pa (transmitting
+FeInfo   (24 B): u8 present, u8 lna_mode (0 automatic, 1 on, 2 off), u8 lna_on, u8 pa (transmitting
                  via the PA), i16 noise_on×10, i16 noise_off×10 (noise floor at the antenna with and
                  without LNA, dBm; 0 = not measured yet), i8 out_dbm (power at the connector after the
                  legal limit), i8 legal_dbm, i8 drive_dbm (LR2021 level), i8 out_max_dbm,
                  from firmware 1.2.0: i16 pa_gain×10, i16 filter_loss×10, i16 lna_gain×10,
                  i16 bypass_loss×10 (calibration in use, dB), u8 cal_flags (bit0 differs from the factory
                  values, bit1 stored in flash). Firmware 1.1.0 sends only the first 12 bytes.
+                 From firmware 1.2.4, valid on both modules (also without a front end): u8 rx_boost
+                 (bit0 on, bits 1-2 mode: 0 automatic, 1 on, 2 off), i16 noise_chip×10 (noise floor at
+                 the LR2021, averaged, dBm; 0 = not measured yet)
 
 FeCal     (8 B): i16 pa_gain×10, i16 filter_loss×10, i16 lna_gain×10, i16 bypass_loss×10 (dB × 10);
                  −32768 (0x8000) = leave this value unchanged

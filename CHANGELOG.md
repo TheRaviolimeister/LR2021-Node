@@ -5,6 +5,12 @@
 - **Node fixed:** after switching the node on (or a power cut) the radio modules kept their factory settings until an
   app connected – lower power, no frequency correction, default 433 MHz channel. The node now restores the last radio
   settings by itself within a few seconds.
+- **Receiver adapts to the noise floor (ESP32 firmware 1.2.4):** the noise is measured every minute instead of every
+  5 minutes, averaged, and the LNA of the carrier board is switched with finer thresholds. On both modules the
+  receive boost of the radio chip (about 1 dB) is switched on at quiet locations and off in noisy ones.
+- **Noise at the location** is shown for both modules (Radio → Modem) – useful for finding a good antenna position.
+- **Firmware update fixed:** on nodes without a GPS receiver the search for one disturbed the firmware update of the
+  ESP32, which then failed.
 
 ## 1.10.1
 

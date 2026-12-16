@@ -521,6 +521,7 @@ class _InfoBox extends StatelessWidget {
     final i = s.info;
     final st = s.stats;
     final up = i == null ? null : Duration(milliseconds: i.uptimeMs);
+    final siteNoise = s.rx?.siteNoiseDb(s.config?.lora?.bwHz ?? 0);
     return Section(
       title: tr('Modem'),
       child: Column(children: [
@@ -533,6 +534,18 @@ class _InfoBox extends StatelessWidget {
           KV(tr('Versorgung'), '${(i.vbatMv / 1000).toStringAsFixed(2)} V'),
           KV(tr('Laufzeit'), up == null ? '–' : tr('{0} h {1} min', [up.inHours, up.inMinutes % 60])),
           KV(tr('Frequenzbereich'), tr('{0}–{1} MHz', [(i.subMinHz / 1e6).toStringAsFixed(0), (i.subMaxHz / 1e6).toStringAsFixed(0)])),
+        ],
+        if (s.rx?.rxBoost != null) ...[
+          KV(
+            tr('Rauschen am Standort'),
+            siteNoise == null
+                ? tr('noch nicht gemessen')
+                : siteNoise < 3
+                    ? tr('ruhig (+{0} dB)', [siteNoise.toStringAsFixed(0)])
+                    : tr('{0} dB über dem Minimum', [siteNoise.toStringAsFixed(0)]),
+            color: siteNoise == null ? null : (siteNoise > 12 ? rc.crit : (siteNoise > 6 ? rc.warn : rc.ok)),
+          ),
+          KV(tr('Empfangs-Boost (automatisch)'), s.rx!.rxBoost! ? tr('an') : tr('aus')),
         ],
         if (s.fe != null) ...[
           const Divider(height: 20),

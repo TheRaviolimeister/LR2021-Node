@@ -471,7 +471,8 @@ class Hub:
                         link.attach(port, path, info, baud)
                         busy.add(path)
                 if self.gps.port is None and (gps_tries < 20 or gps_tries % 20 == 0):
-                    busy = self.busy_paths()
+                    # auch der Anschluss eines laufenden Firmware-Updates ist tabu (die Suche stellt die Baudrate um)
+                    busy = self.busy_paths() | set(self.flashing.values())
                     paths = [self.cfg["gps_port"]] if self.cfg["gps_port"] else []
                     paths += [p for p in sorted(glob.glob("/dev/ttyS*")) if p not in busy and p not in console_ports()]
                     for path in dict.fromkeys(paths):

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lr2021_app/core/modem.dart';
 import 'package:lr2021_app/core/regulatory.dart';
@@ -6,6 +8,27 @@ import 'package:lr2021_app/mesh/meshtastic.dart';
 import 'package:lr2021_app/state/models.dart';
 
 void main() {
+  test('FeInfo: Rauschen am Standort, ältere Firmware', () {
+    final b = ByteData(24);
+    void i16(int o, double v) => b.setInt16(o, (v * 10).round(), Endian.little);
+    // ohne Frontend: -94,4 dBm bei 125 kHz, Eigenrauschen -117 dBm
+    i16(22, -94.4);
+    var f = FeInfo.parse(b.buffer.asUint8List())!;
+    expect(f.present, false);
+    expect(f.rxBoost, false);
+    expect(f.siteNoiseDb(125000)!, closeTo(22.6, 0.2));
+    // mit Frontend, ruhig: -118 dBm bei 250 kHz, Boost an
+    b.setUint8(0, 1);
+    i16(4, -118);
+    i16(6, -113);
+    b.setUint8(21, 1);
+    f = FeInfo.parse(b.buffer.asUint8List())!;
+    expect(f.rxBoost, true);
+    expect(f.siteNoiseDb(250000)!, lessThan(0.1));
+    f = FeInfo.parse(b.buffer.asUint8List(0, 21))!;
+    expect(f.rxBoost, null);
+    expect(f.siteNoiseDb(250000), null);
+  });
   test('NMEA GGA', () {
     final f = NmeaParser().feed(r'$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47')!;
     expect(f.lat, closeTo(48.1173, 1e-4));

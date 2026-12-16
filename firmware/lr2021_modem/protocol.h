@@ -31,7 +31,8 @@ enum : uint8_t {
   CMD_SET_AUTORX    = 0x15,  // u8: nach dem Start sofort empfangen
   CMD_FE_GET        = 0x16,  // -> FeInfo (868-MHz-Frontend)
   CMD_FE_SET        = 0x17,  // u8 lna_mode (0 automatisch, 1 an, 2 aus, 0xFF unverändert), u8 flags
-                             // (bit0 speichern, bit1 Kalibrierung auf Werkswerte) [, FeCal] -> FeInfo
+                             // (bit0 speichern, bit1 Kalibrierung auf Werkswerte, bit2 Rx-Boost stellen:
+                             // bits 3-4 = 0 automatisch, 1 an, 2 aus, nicht gespeichert) [, FeCal] -> FeInfo
   CMD_TX            = 0x20,  // u8 flags, u16 tx_id, daten  (flags bit0 = vorher Kanal prüfen / LBT)
   CMD_RX_START      = 0x21,  // dauerhaft empfangen
   CMD_STANDBY       = 0x22,
@@ -148,6 +149,9 @@ struct FeInfo {
   int16_t  lna_gain10;     // Verstärkung des LNA
   int16_t  bypass_loss10;  // Dämpfung des Bypass
   uint8_t  cal_flags;      // bit0 Werte weichen von den Werkswerten ab, bit1 im Flash gespeichert
+  // ab 1.2.4 (auch ohne Frontend gültig): Empfänger des LR2021
+  uint8_t  rx_boost;       // bit0 Rx-Boost gerade an, bits 1-2 Betrieb (0 automatisch, 1 an, 2 aus)
+  int16_t  noise_chip10;   // Rauschboden am LR2021 *10 (dBm, gemittelt), 0 = noch nicht gemessen
 };
 // Kalibrierung in FE_SET (nach den 2 Bytes mode/flags). FE_CAL_KEEP = Wert nicht ändern.
 #define FE_CAL_KEEP INT16_MIN
@@ -172,7 +176,7 @@ struct Stats {
 // Größen sind Teil des Protokolls (docs/modem-protocol.md) und dürfen sich nicht unbemerkt ändern
 static_assert(sizeof(LoraCfg) == 16 && sizeof(FskCfg) == 32 && sizeof(Limits) == 5, "Protokoll-Struktur");
 static_assert(sizeof(InfoBlock) == 31 && sizeof(Stats) == 36, "Protokoll-Struktur");
-static_assert(sizeof(FeInfo) == 21 && sizeof(FeCal) == 8, "Protokoll-Struktur");
+static_assert(sizeof(FeInfo) == 24 && sizeof(FeCal) == 8, "Protokoll-Struktur");
 
 // ---- Hilfsfunktionen (header-only, auch für native Tests nutzbar) ----
 static inline uint16_t crc16_ccitt(const uint8_t* d, uint32_t n, uint16_t crc = 0xFFFF) {

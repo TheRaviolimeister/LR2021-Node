@@ -56,7 +56,15 @@ static bool g_feLna = true;          // LNA im Empfang an
 static uint8_t g_feMode = 0;         // 0 automatisch, 1 LNA an, 2 LNA aus
 static int8_t g_feDrive = 0, g_feOut = 0, g_feLegal = 0;
 static int16_t g_feNoiseOn10 = 0, g_feNoiseOff10 = 0;
-static uint32_t g_feNextEval = 0;
+
+// Empfangs-Automatik (beide Module)
+static bool g_rxBoost = false;        // Rx-Boost des LR2021 gerade an
+static uint8_t g_rxBoostMode = 0;     // 0 automatisch, 1 an, 2 aus
+static bool g_rxAvgValid = false;
+static float g_rxAvg1 = 0, g_rxAvg2 = 0;   // geglättetes Rauschen am LR2021 (mit Frontend: mit LNA / ohne)
+static int16_t g_rxNoise10 = 0;
+static uint32_t g_rxNextEval = 0;
+static void rxEvalRestart() { g_rxAvgValid = false; g_rxNoise10 = 0; g_rxNextEval = millis() + RX_AUTO_FIRST_MS; }
 
 // Kalibrierung des Frontends in 0,1 dB (Startwerte aus config.h, gemessene Werte im Flash, Schlüssel "fecal")
 static const FeCalValues FE_CAL_DEFAULT = { FE_PA_GAIN_DB * 10, FE_FILTER_LOSS_DB * 10, FE_LNA_GAIN_DB * 10,
@@ -256,7 +264,6 @@ void Modem::begin(EventSink sink) {
     g_cal = FE_CAL_DEFAULT;
     g_calStored = false;
     if (cn == sizeof(cp) && cp.magic == FE_CAL_MAGIC && calValid(cp.v)) { g_cal = cp.v; g_calStored = true; }
-    g_feNextEval = millis() + 20000;
     feRx();
     log(0, "868-MHz-Frontend erkannt (PA bis %d dBm, LNA %s, Kalibrierung %s: PA %.1f, Filter %.1f, LNA %.1f, Bypass %.1f dB)",
         FE_OUT_MAX_DBM, g_feMode == 0 ? "automatisch" : g_feMode == 1 ? "an" : "aus",
@@ -425,6 +432,7 @@ int16_t Modem::applyConfig(int16_t* rc) {
   if (!radioOk_) { rs_ = RS_OFF; return ST_RADIO_ERROR; }
   radio.setIrqAction(onRadioIrq);
   rs_ = RS_STANDBY;
+  rxEvalRestart();                             // neue Frequenz/Bandbreite: Rauschboden neu messen
   return ST_OK;
 }
 
@@ -894,7 +902,7 @@ void Modem::loop() {
     }
   }
   if (rs_ != RS_TX) startNextTx();
-  if (g_fe && g_feMode == 0 && rs_ == RS_RX && (int32_t)(millis() - g_feNextEval) >= 0) feEvaluate();
+  if (rs_ == RS_RX && !suspended_ && (int32_t)(millis() - g_rxNextEval) >= 0) rxEvaluate();
   if (ledOffAt_ && (int32_t)(millis() - ledOffAt_) >= 0) {
     ledOffAt_ = 0;
     if (rs_ == RS_RX) led(0, 0, LED_BRIGHTNESS / 3 + 1); else led(0, 0, 0);
@@ -923,53 +931,102 @@ void Modem::fillInfo(InfoBlock& i) {
   i.subghz_max_hz = SUBGHZ_MAX_HZ;
 }
 
-// LNA-Automatik: Rauschboden abwechselnd mit und ohne LNA messen (Median aus 7 Paaren).
-// Der Unterschied d beider Werte am LR2021 verrät, wer das Rauschen bestimmt:
-//  - Empfänger rauscht selbst (ruhiger Standort): d ist deutlich kleiner als der Verstärkungsunterschied
-//    G (LNA 16 dB gegen Bypass -2 dB = 18 dB). Der LNA bringt dann G - d dB mehr Empfindlichkeit -> an.
-//  - Rauschen/Störungen von außen überwiegen (Stadt, Sender in der Nähe): d ~ G, der LNA bringt nichts,
-//    macht den Empfänger aber übersteuerungsanfällig -> aus (wie das Abschalten des LNA bei der Station G3).
-// Zusätzlich aus, wenn das Rauschen mit LNA am LR2021 über -80 dBm liegt (Übersteuerung droht).
-void Modem::feEvaluate() {
-  const int N = 7;
-  g_feNextEval = millis() + FE_AUTO_PERIOD_MS;
+// Mittelwert der mittleren Hälfte (unempfindlich gegen einzelne Störspitzen); ungültige Werte fallen weg
+static bool midMean(float* a, int n, float* out) {
+  int k = 0;
+  for (int i = 0; i < n; i++) if (a[i] > -150.0f && a[i] < 0.0f) a[k++] = a[i];
+  if (k < n / 2 + 1) return false;
+  for (int i = 1; i < k; i++) for (int j = i; j > 0 && a[j] < a[j - 1]; j--) { float t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; }
+  float sum = 0;
+  int c = 0;
+  for (int i = k / 4; i < k - k / 4; i++) { sum += a[i]; c++; }
+  *out = sum / c;
+  return true;
+}
+
+// Rx-Boost des LR2021 (Sub-GHz): bis 1 dB empfindlicher, etwas weniger störfest, +1,2 mA
+void Modem::applyBoost(bool on) {
+  if (on == g_rxBoost) return;
+  bool rx = (rs_ == RS_RX);
+  if (!radioOk_ || (rs_ != RS_RX && rs_ != RS_STANDBY)) return;
+  radio.standby();
+  int16_t s = radio.setRxBoostedGainMode(on ? 7 : 0);
+  if (s != RADIOLIB_ERR_NONE) { delay(2); s = radio.setRxBoostedGainMode(on ? 7 : 0); }   // selten: Befehl abgelehnt
+  if (s == RADIOLIB_ERR_NONE) g_rxBoost = on;
+  else { radio.setRxBoostedGainMode(g_rxBoost ? 7 : 0); log(1, "Rx-Boost stellen: Fehler %d", s); }
+  rs_ = RS_STANDBY;
+  if (rx) { int16_t d; startRx(&d); }
+}
+
+// Empfangs-Automatik: Der Empfänger passt sich dem Rauschboden am Standort an.
+// LNA (nur mit Frontend): Rauschboden abwechselnd mit und ohne LNA messen. Der Unterschied d beider Werte am
+// LR2021 verrät, wer das Rauschen bestimmt:
+//  - Empfänger rauscht selbst (ruhiger Standort): d ist kleiner als der Verstärkungsunterschied G
+//    (LNA 16 dB gegen Bypass -2 dB = 18 dB). Der LNA macht den Empfang G - d dB empfindlicher -> an.
+//  - Rauschen von außen überwiegt (Stadt, Störer in der Nähe): d ~ G, der LNA bringt nichts, macht den
+//    Empfänger aber übersteuerungsanfällig -> aus. Ebenso, wenn das Rauschen am LR2021 sehr stark ist.
+// Rx-Boost (beide Module): an, solange das Eigenrauschen des LR2021 den Empfang begrenzt, sonst aus.
+// Die Werte werden über mehrere Messungen geglättet; die Schwellen haben eine Hysterese.
+void Modem::rxEvaluate() {
+  const int N = 9;
+  const uint32_t f = (modem_ == MODEM_FSK) ? fsk_.freq_hz : lora_.freq_hz;
+  const uint32_t bw = (modem_ == MODEM_FSK) ? fsk_.rxbw_hz : lora_.bw_hz;
+  const uint32_t BUSY_IRQ = RADIOLIB_LR2021_IRQ_PREAMBLE_DETECTED | RADIOLIB_LR2021_IRQ_LORA_HEADER_VALID |
+                            RADIOLIB_LR2021_IRQ_RX_DONE;
+  g_rxNextEval = millis() + RX_AUTO_PERIOD_MS;
+  if (f > 2000000000UL || !bw) return;
   uint32_t f0 = radio.getIrqFlags();
-  if (f0 != 0xFFFFFFFFUL && (f0 & (RADIOLIB_LR2021_IRQ_PREAMBLE_DETECTED | RADIOLIB_LR2021_IRQ_LORA_HEADER_VALID |
-                                   RADIOLIB_LR2021_IRQ_RX_DONE))) {
-    g_feNextEval = millis() + 5000;          // gerade kommt etwas an: später nochmal
-    return;
-  }
-  bool lna0 = g_feLna;
-  float on[N], off[N];
+  if (f0 != 0xFFFFFFFFUL && (f0 & BUSY_IRQ)) { g_rxNextEval = millis() + 3000; return; }   // gerade kommt etwas an
+
+  const bool pair = g_fe && g_feMode == 0;
+  const bool lna0 = g_feLna;
+  float a[N], b[N];
   for (int i = 0; i < N; i++) {
-    g_feLna = true;  feRx(); delay(3); on[i] = radio.getRSSI(false, true);
-    g_feLna = false; feRx(); delay(3); off[i] = radio.getRSSI(false, true);
+    if (pair) { g_feLna = true; feRx(); }
+    delay(3);
+    a[i] = radio.getRSSI(false, true);
+    if (pair) { g_feLna = false; feRx(); delay(3); b[i] = radio.getRSSI(false, true); }
   }
   g_feLna = lna0;
   feRx();
   uint32_t f1 = radio.getIrqFlags();
-  if (f1 != 0xFFFFFFFFUL && (f1 & (RADIOLIB_LR2021_IRQ_PREAMBLE_DETECTED | RADIOLIB_LR2021_IRQ_RX_DONE))) {
-    g_feNextEval = millis() + 5000;          // Paket während der Messung: Ergebnis verwerfen
+  float m1 = 0, m2 = 0;
+  if ((f1 != 0xFFFFFFFFUL && (f1 & BUSY_IRQ)) || !midMean(a, N, &m1) || (pair && !midMean(b, N, &m2))) {
+    g_rxNextEval = millis() + 3000;            // Paket während der Messung: Ergebnis verwerfen
     return;
   }
-  auto median = [](float* a, int n) {
-    for (int i = 1; i < n; i++) for (int j = i; j > 0 && a[j] < a[j - 1]; j--) { float t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; }
-    return a[n / 2];
-  };
-  float mOn = median(on, N), mOff = median(off, N);
-  float d = mOn - mOff;
-  const float G = (g_cal.lna10 + g_cal.byp10) / 10.0f;
-  bool lna = g_feLna;
-  if (mOn > -80.0f) lna = false;
-  else if (d < G - 3.0f) lna = true;          // LNA bringt mehr als 3 dB
-  else if (d > G - 1.0f) lna = false;         // LNA bringt weniger als 1 dB
-  g_feNoiseOn10 = (int16_t)(mOn * 10.0f - (g_cal.lna10 - g_cal.filt10));
-  g_feNoiseOff10 = (int16_t)(mOff * 10.0f + g_cal.byp10 + g_cal.filt10);
-  if (lna != g_feLna) {
-    g_feLna = lna;
-    feRx();
-    log(0, "Frontend: LNA %s (Rauschen am LR2021 mit LNA %.1f, ohne %.1f dBm, Gewinn durch LNA %.1f dB)",
-        lna ? "an" : "aus", mOn, mOff, G - d);
+  // glätten; nach einem Sprung (andere Umgebung) sofort übernehmen
+  const bool jump = !g_rxAvgValid || fabsf(m1 - g_rxAvg1) > 4.0f || (pair && fabsf(m2 - g_rxAvg2) > 4.0f);
+  const float w = jump ? 1.0f : 0.3f;
+  g_rxAvg1 += w * (m1 - g_rxAvg1);
+  g_rxAvg2 += w * (m2 - g_rxAvg2);
+  g_rxAvgValid = true;
+
+  if (pair) {
+    const float G = (g_cal.lna10 + g_cal.byp10) / 10.0f;
+    const float gain = G - (g_rxAvg1 - g_rxAvg2);          // so viel empfindlicher wird der Empfang durch den LNA
+    bool lna = g_feLna;
+    if (m1 > RX_OVERLOAD_DBM || gain < RX_LNA_OFF_DB) lna = false;
+    else if (gain > RX_LNA_ON_DB) lna = true;
+    g_feNoiseOn10 = (int16_t)(g_rxAvg1 * 10.0f - (g_cal.lna10 - g_cal.filt10));
+    g_feNoiseOff10 = (int16_t)(g_rxAvg2 * 10.0f + g_cal.byp10 + g_cal.filt10);
+    if (lna != g_feLna) {
+      g_feLna = lna;
+      feRx();
+      log(0, "Frontend: LNA %s (Rauschen am LR2021 mit LNA %.1f, ohne %.1f dBm, Gewinn durch LNA %.1f dB)",
+          lna ? "an" : "aus", g_rxAvg1, g_rxAvg2, gain);
+    }
+  }
+  const float chip = (pair && !g_feLna) ? g_rxAvg2 : g_rxAvg1;
+  g_rxNoise10 = (int16_t)(chip * 10.0f);
+  if (g_rxBoostMode == 0) {
+    const float over = chip - (-174.0f + 10.0f * log10f((float)bw) + RX_CHIP_NF_DB);       // über dem Eigenrauschen
+    bool want = g_rxBoost ? over < RX_BOOST_OFF_DB : over < RX_BOOST_ON_DB;
+    if (want != g_rxBoost) {
+      applyBoost(want);
+      log(0, "Empfang: Rx-Boost %s (Rauschen am LR2021 %.1f dBm, %.1f dB über dem Eigenrauschen)",
+          g_rxBoost ? "an" : "aus", chip, over);
+    }
   }
 }
 
@@ -989,6 +1046,8 @@ void Modem::fillFe(FeInfo& f) {
   f.filter_loss10 = g_cal.filt10;
   f.lna_gain10 = g_cal.lna10;
   f.bypass_loss10 = g_cal.byp10;
+  f.rx_boost = (g_rxBoost ? 1 : 0) | (g_rxBoostMode << 1);
+  f.noise_chip10 = g_rxNoise10;
   f.cal_flags = (calIsDefault(g_cal) ? 0 : 0x01) | (g_calStored ? 0x02 : 0);
 }
 
@@ -1005,8 +1064,17 @@ int16_t Modem::setFe(uint8_t mode, uint8_t flags, const FeCal* cal) {
     if (cal->bypass_loss10 != FE_CAL_KEEP) { nc.byp10 = cal->bypass_loss10;  calGiven = true; }
   }
   if (!calValid(nc)) return ST_BAD_PARAM;
-  if (!g_fe) return ST_NOT_READY;
+  const uint8_t boost = (flags >> 3) & 0x03;
+  if ((flags & 0x04) && boost > 2) return ST_BAD_PARAM;
   if (suspended_) return ST_BUSY;                 // Firmware-Update läuft
+  if (flags & 0x04) {
+    if (rs_ == RS_TX) return ST_BUSY;
+    g_rxBoostMode = boost;
+    if (boost) applyBoost(boost == 1);
+    rxEvalRestart();
+    if (mode == 0xFF && !calGiven) return ST_OK;  // geht auch ohne Frontend
+  }
+  if (!g_fe) return ST_NOT_READY;
   bool calChanged = memcmp(&nc, &g_cal, sizeof(nc)) != 0;
   if (calChanged && rs_ == RS_TX) return ST_BUSY;     // nicht während eines Pakets umrechnen
 
@@ -1014,7 +1082,7 @@ int16_t Modem::setFe(uint8_t mode, uint8_t flags, const FeCal* cal) {
     g_feMode = mode;
     if (mode == 1) g_feLna = true;
     else if (mode == 2) g_feLna = false;
-    else g_feNextEval = millis() + 1000;        // automatisch: gleich messen
+    rxEvalRestart();                            // gleich neu messen
     if (rs_ != RS_TX && rs_ != RS_SLEEP && !suspended_) feRx();
   }
   int16_t st = ST_OK;

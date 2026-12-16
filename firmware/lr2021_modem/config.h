@@ -7,7 +7,7 @@
 
 #define FW_VERSION_MAJOR 1
 #define FW_VERSION_MINOR 2
-#define FW_VERSION_PATCH 2
+#define FW_VERSION_PATCH 4
 
 #if !defined(MODEM_ROLE_A) && !defined(MODEM_ROLE_B)
   #define MODEM_ROLE_A
@@ -78,7 +78,15 @@
 #define FE_DRIVE_MAX_DBM    8           // LR2021-Pegel höchstens (TR-Eingang des SE2435L: max. +10 dBm)
 #define FE_LEGAL_CAP        1           // EU-SRD-Grenzen immer einhalten (ERP, Antenne bis 2,15 dBi)
 #define FE_FREQ_TOL_HZ      40000UL     // Toleranz an den Bandgrenzen für die Quarzkorrektur der App
-#define FE_AUTO_PERIOD_MS   300000UL    // LNA-Automatik: alle 5 Minuten Rauschboden mit/ohne LNA messen
+// Empfangs-Automatik (Sub-GHz, beide Module): Rauschboden jede Minute messen, LNA und Rx-Boost danach stellen
+#define RX_AUTO_PERIOD_MS   60000UL
+#define RX_AUTO_FIRST_MS    1500UL      // erste Messung nach dem Einstellen einer Frequenz
+#define RX_LNA_ON_DB        1.0f        // LNA an, wenn er den Empfang um mehr als so viel dB verbessert ...
+#define RX_LNA_OFF_DB       0.3f        // ... und aus, wenn er weniger bringt
+#define RX_OVERLOAD_DBM     -80.0f      // Rauschen/Störer am LR2021 darüber: LNA aus (Übersteuerung droht)
+#define RX_CHIP_NF_DB       6.0f        // Rauschzahl des LR2021 (Sub-GHz, ohne Boost)
+#define RX_BOOST_ON_DB      4.0f        // Rx-Boost an, wenn das Rauschen weniger als so viel über dem Eigenrauschen liegt
+#define RX_BOOST_OFF_DB     6.0f
 // Kalibrierung: Die vier Kennwerte oben sind nur die Startwerte. Gemessene Werte (0,1 dB genau) werden per
 // FE_SET übertragen und im Flash gespeichert. Erlaubte Bereiche in 0,1 dB (Plausibilität, Tippfehler abfangen).
 // Der LR2021-Pegel bleibt in jedem Fall <= FE_DRIVE_MAX_DBM, die gesetzliche Grenze wird immer angewendet.

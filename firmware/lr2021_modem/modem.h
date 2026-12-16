@@ -80,7 +80,8 @@ private:
   void load();
   void measureHealth();
   int8_t txDrive(uint32_t f, uint32_t bw, int8_t outDbm);   // Frontend: LR2021-Pegel für eine Ausgangsleistung
-  void feEvaluate();                                       // LNA-Automatik
+  void rxEvaluate();                                       // Empfangs-Automatik (LNA, Rx-Boost)
+  void applyBoost(bool on);
   int16_t reapplyPower();                                  // nach Änderung der Kalibrierung
   void led(uint8_t r, uint8_t g, uint8_t b);
 

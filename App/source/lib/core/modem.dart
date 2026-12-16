@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show ln10, log, max, min;
 import 'dart:typed_data';
 
 import 'bytes.dart';
@@ -204,6 +205,9 @@ class FeInfo {
   final int lnaMode; // 0 automatisch, 1 an, 2 aus
   final double? noiseOn, noiseOff; // Rauschboden an der Antenne (dBm), null = noch nicht gemessen
   final int outDbm, legalDbm, driveDbm, outMaxDbm;
+  // ab Firmware 1.2.4, auch ohne Frontend: Rx-Boost des Funkchips und Rauschboden am Chip
+  final bool? rxBoost;
+  final double? noiseChip;
   FeInfo({
     required this.present,
     required this.lnaMode,
@@ -215,13 +219,39 @@ class FeInfo {
     required this.legalDbm,
     required this.driveDbm,
     required this.outMaxDbm,
+    this.rxBoost,
+    this.noiseChip,
   });
+
+  /// Rauschen und Störungen am Standort: so viele dB geht Empfindlichkeit gegenüber einem völlig ruhigen Platz
+  /// verloren. 0 = nur das Eigenrauschen des Empfängers; null = noch nicht gemessen.
+  double? siteNoiseDb(int bwHz) {
+    if (noiseChip == null || bwHz <= 0) return null;
+    final thermal = -174 + 10 * log(bwHz) / ln10;
+    final double over;
+    if (present) {
+      if (noiseOn == null && noiseOff == null) return null;
+      // bezogen auf die Antenne: das bessere von beiden, Eigenrauschen mit LNA etwa 3 dB
+      over = min(noiseOn ?? 0, noiseOff ?? 0) - (thermal + 3);
+    } else {
+      over = noiseChip! - (thermal + 6);
+    }
+    return max(0, over);
+  }
 
   static FeInfo? parse(Uint8List p) {
     if (p.length < 12) return null;
     final r = Rd(p);
     final present = r.u8() != 0, mode = r.u8(), lna = r.u8() != 0, pa = r.u8() != 0;
     final on = r.i16(), off = r.i16();
+    bool? boost;
+    double? chip;
+    if (p.length >= 24) {
+      final x = Rd(p)..bytes(21);
+      boost = x.u8() & 1 != 0;
+      final n = x.i16();
+      chip = n == 0 ? null : n / 10.0;
+    }
     return FeInfo(
       present: present,
       lnaMode: mode,
@@ -233,6 +263,8 @@ class FeInfo {
       legalDbm: r.i8(),
       driveDbm: r.i8(),
       outMaxDbm: r.i8(),
+      rxBoost: boost,
+      noiseChip: chip,
     );
   }
 }
@@ -467,9 +499,14 @@ class ModemClient {
 
   /// Frontend-Status; null bei älterer Firmware (kennt den Befehl nicht) oder ohne Frontend.
   Future<FeInfo?> fe() async {
+    final f = await rxInfo();
+    return (f != null && f.present) ? f : null;
+  }
+
+  /// Dasselbe auch ohne Frontend (present = false): Rx-Boost und Rauschboden, ab Firmware 1.2.4.
+  Future<FeInfo?> rxInfo() async {
     try {
-      final f = FeInfo.parse(await request(Cmd.feGet));
-      return (f != null && f.present) ? f : null;
+      return FeInfo.parse(await request(Cmd.feGet));
     } on ModemError {
       return null;
     }

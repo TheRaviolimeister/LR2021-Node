@@ -121,6 +121,21 @@ frequency is always applied, the LR2021 level never exceeds +8 dBm and is rounde
 output never exceeds the requested power according to the calibration. Measure at the actual
 frequency and voltage; a wrong value changes the real output power.
 
+## Automatic receiver adaptation
+
+From firmware 1.2.4 both modules measure the noise floor once a minute (and right after a frequency change)
+and set the receiver accordingly. The measurement takes about 60 ms and is skipped while a packet arrives.
+
+- **LNA** (carrier board, 868 MHz): measured alternately with and without the LNA. If the LNA makes reception
+  more than 1 dB more sensitive, it is switched on; if it gains less than 0.3 dB because noise from outside
+  dominates, or if the level at the LR2021 is above −80 dBm, it is bypassed to avoid overload.
+- **Receive boost of the LR2021** (both modules, sub-GHz, about 1 dB): on while the chip's own noise limits
+  reception, off when outside noise is stronger.
+
+The plug-in SAW filter is a fixed filter (868–870 MHz); it does not need any adjustment. The app shows the noise
+at the location (Radio → Modem). If it is more than about 6 dB above the minimum, a better place for the antenna
+(away from computers, USB cables and switching power supplies) gains more range than any setting.
+
 ## Crystal offset
 
 The Core2021 modules use a simple crystal without TCXO that is off by a few ppm (typically about

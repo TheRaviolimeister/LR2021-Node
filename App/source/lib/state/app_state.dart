@@ -44,6 +44,7 @@ class ModemSlot {
   ModemConfig? config;
   Stats? stats;
   FeInfo? fe; // 868-MHz-Frontend (PA/LNA) der Trägerplatine, null = keins
+  FeInfo? rx; // Rauschboden und Rx-Boost (beide Module, ab Firmware 1.2.4)
   String corrKey = ''; // Rolle:Chip-ID, unter der die Frequenzkorrektur dieses Modems gespeichert wird
   bool connecting = false;
   String? error;
@@ -791,6 +792,7 @@ class NodeApp extends ChangeNotifier {
     _log(s.role, LogKind.info, tr('Verbunden: Firmware {0}, {1}, Chip {2}', [info.firmware, info.bandName, info.chipHex]),
         tr('via {0}, Temp {1} °C', [s.client!.transport.label, info.tempC.toStringAsFixed(1)]));
     s.fe = info.role == 'A' ? await s.client!.fe() : null;
+    s.rx = null;
     if (s.fe != null) {
       _log(s.role, LogKind.info, tr('868-MHz-Endstufe erkannt (bis {0} dBm)', [s.fe!.outMaxDbm]));
     }
@@ -1088,7 +1090,10 @@ class NodeApp extends ChangeNotifier {
         await c.rxStart();
         _log(s.role, LogKind.warn, tr('Modem stand auf Standby – Empfang wieder gestartet'));
       }
-      if (s.fe != null) s.fe = await c.fe() ?? s.fe;
+      if (s.kind != TransportKind.demo) {
+        s.rx = await c.rxInfo() ?? s.rx;
+        if (s.fe != null && (s.rx?.present ?? false)) s.fe = s.rx;
+      }
       notifyListeners();
     } catch (_) {}
   }
