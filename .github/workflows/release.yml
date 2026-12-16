@@ -317,8 +317,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: out
-          merge-multiple: true
+          path: dl
+      - name: Collect release files
+        run: |
+          # the web app is already part of the node package
+          rm -rf dl/webapp
+          mkdir out && cp dl/*/* out/
+          ls -l out
       - name: Flash tool (Windows)
         run: |
           cp NOTICE LICENSE flasher/
