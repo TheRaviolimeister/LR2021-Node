@@ -336,6 +336,16 @@ def apply_cfg(m, c, power=None, freq_mhz=None):
     m.rx_start()
 
 
+def cfg_matches(cfg, c):
+    """Entspricht die Einstellung des Modems (config()) den von der App gemeldeten Werten?"""
+    if "bw_khz" not in cfg:             # steht nicht auf LoRa
+        return False
+    return (abs(cfg["freq_mhz"] * 1e6 - c["freq_hz"]) < 2 and abs(cfg["bw_khz"] * 1e3 - c["bw_hz"]) < 100
+            and cfg["sf"] == c["sf"] and int(str(cfg["cr"])[2:]) == c["cr"] and int(cfg["sync"], 16) == c["sync"]
+            and cfg["power_dbm"] == c["power"] and cfg["preamble"] == c["preamble"]
+            and bool(cfg["iq_inverted"]) == bool(c.get("iq", False)))
+
+
 # ============================================================== Aufträge
 class Job:
     _seq = 0
@@ -1225,24 +1235,45 @@ class Mailbox:
     def _rx_guard(self, period=20.0):
         """Ein Modem, das die App (oder das Postfach) auf Empfang gestellt hat, darf nicht still im Standby hängen
         bleiben – z. B. wenn nach einem ESP32-Neustart der Befehl „Empfang starten“ auf der Leitung verloren ging.
-        Erst wenn es zweimal hintereinander (≥ 20 s) im Standby steht, wird der Empfang wieder gestartet."""
-        seen = {}
+        Erst wenn es nach einer weiteren Runde (≥ 20 s) noch im Standby steht, wird der Empfang wieder gestartet.
+
+        Sobald ein Modem zum ersten Mal (oder nach einer Unterbrechung wieder) antwortet, werden außerdem seine
+        Funkwerte mit den gespeicherten verglichen: Nach dem Einschalten starten die ESP32 vor diesem Dienst, ihre
+        Startmeldung hört dann niemand, und sie stehen auf ihren Grundwerten."""
+        seen, checked = {}, set()
         while True:
-            time.sleep(period)
+            time.sleep(period if len(checked) == len(self.modems) else period / 5)
             for role, m in self.modems.items():
-                if role in self.busy or role in self.scanning or not (self.settings.get("radio") or {}).get(role):
+                c = (self.settings.get("radio") or {}).get(role)
+                if role in self.busy or role in self.scanning or not c:
                     seen.pop(role, None)
                     continue
                 try:
                     info = m.info()
                 except Exception:
                     seen.pop(role, None)
+                    checked.discard(role)
                     continue
-                if not info.get("radio_ok") or info.get("radio_state") != "standby":
+                if not info.get("radio_ok"):
                     seen.pop(role, None)
                     continue
-                if not seen.get(role):
-                    seen[role] = True
+                if role not in checked and not self.clients:      # eine verbundene App stellt das Modem selbst ein
+                    try:
+                        if not cfg_matches(m.config(), c):
+                            apply_cfg(m, c)
+                            log.info("ESP32 %s: gespeicherte Funkwerte gesetzt (%.3f MHz)", role, c["freq_hz"] / 1e6)
+                            info = {}
+                        elif info.get("radio_state") == "standby":
+                            m.rx_start()
+                            info = {}
+                        checked.add(role)
+                    except Exception as e:
+                        log.warning("ESP32 %s: Funkwerte setzen fehlgeschlagen: %s", role, e)
+                        continue
+                if info.get("radio_state") != "standby":
+                    seen.pop(role, None)
+                    continue
+                if mono() - seen.setdefault(role, mono()) < period * 0.9:
                     continue
                 seen.pop(role, None)
                 try:

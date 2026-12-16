@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.2
+
+- **Node fixed:** after switching the node on (or a power cut) the radio modules kept their factory settings until an
+  app connected – lower power, no frequency correction, default 433 MHz channel. The node now restores the last radio
+  settings by itself within a few seconds.
+
 ## 1.10.1
 
 - **Node clock:** the node has no battery-backed clock. Without internet it now takes the time from GPS, or from the

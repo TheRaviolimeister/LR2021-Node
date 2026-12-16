@@ -41,7 +41,7 @@ from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
 import webapp  # noqa: E402
 
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 CONF_PATH = "/etc/lr2021/node.json"
 STATE_DIR = "/var/lib/lr2021"
 INSTALL_DIR = "/opt/lr2021"
