@@ -62,6 +62,8 @@ for o in lr2021-nothermal lr2021-uart34 lr2021-i2c1; do
 done
 # i2c-tools (i2cdetect) gibt es erst ab dem Image mit I2C; ältere Nodes: einmal mit Internet nachinstallieren
 [ -n "$R" ] || command -v i2cdetect >/dev/null 2>&1 || echo "  Hinweis: i2c-tools fehlt – für i2cdetect: sudo apt install i2c-tools (braucht Internet)"
+# Display am I2C-Anschluss: braucht python3-pil und die DejaVu-Schrift (im Image enthalten)
+[ -n "$R" ] || python3 -c "import PIL" 2>/dev/null || echo "  Hinweis: python3-pil fehlt – für ein Display: sudo apt install python3-pil fonts-dejavu-core (braucht Internet)"
 
 # 6) Baudrate zu den ESP32: 500000 (der H618-UART kann 460800 nicht exakt erzeugen); ältere Konfigurationen umstellen
 NJ=$R/etc/lr2021/node.json

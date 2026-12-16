@@ -27,6 +27,7 @@ import threading
 import time
 
 from lrmodem import LrModem, ModemError, build_frame
+from i2cdev import I2cHub, clean_devices
 from meshnode import MeshNode
 from nodeclock import CLOCK, mono
 
@@ -55,6 +56,8 @@ SETTINGS_DEFAULT = {
     "radio": {},               # Rolle -> zuletzt von der App eingestellte LoRa-Werte (nach ESP-Neustart wieder setzen)
     "keep_days": 0,            # Nachrichten und Dateien so viele Tage aufbewahren (0 = unbegrenzt)
     "app": {},                 # Einstellungen der App, die zu dieser Node gehören (Korrektur, Betriebsarten, Namen …)
+    "tz_min": 0,               # Abstand der Ortszeit zu UTC in Minuten (von der App, für die Anzeige)
+    "i2c": [],                 # Geräte am I²C-Anschluss (i2cdev.py)
     "mesh": {},                # Meshtastic auf der Node (meshnode.py): Kanäle, Namen, Schlüssel, Weiterleiten …
 }
 
@@ -419,6 +422,8 @@ class Mailbox:
             self.modems[role] = m
         self._load_jobs()
         self.mesh = MeshNode(self)
+        self.i2c = I2cHub(self)
+        self.mesh.listeners.append(self._on_mesh_text)
         self._boot_ids = (self.last_id, self.own_last)      # was danach kommt, trägt evtl. noch eine falsche Zeit
         CLOCK.listeners.append(self._clock_stepped)
 
@@ -463,6 +468,7 @@ class Mailbox:
         threading.Thread(target=self._housekeeping, daemon=True).start()
         threading.Thread(target=self._rx_guard, daemon=True).start()
         threading.Thread(target=self._mesh_loop, daemon=True).start()
+        self.i2c.start()
         log.info("Postfach bereit (%d gespeicherte Pakete, Steuerkanal TCP %d)", self.rx_lines, port)
 
     def status(self):
@@ -668,12 +674,19 @@ class Mailbox:
             role, ev = self.rxq.get()
             try:
                 self._store(role, ev)
+                if not ev["crc_error"]:
+                    self.i2c.on_rx(role, ev)
                 if not ev["crc_error"] and role == self.settings.get("lr_role"):
                     self._on_lr(role, ev)
                 elif not ev["crc_error"]:
                     self.mesh.on_rx(role, ev)
             except Exception:
                 log.exception("Postfach: Paket von %s", role)
+
+    def _on_mesh_text(self, role, p, ev):
+        if p.port == 1 and p.payload:
+            n = self.mesh.nodes.get("%08x" % p.frm) or {}
+            self.i2c.on_text(n.get("long") or "!%08x" % p.frm, p.payload.decode("utf-8", "replace"), dm=p.dest == self.me)
 
     def _mesh_loop(self):
         while True:
@@ -727,6 +740,7 @@ class Mailbox:
         who = p["call"] or key
         t = p["type"]
         if t == LR_TEXT:
+            self.i2c.on_text(who, p["body"].decode("utf-8", "replace"), lr=True)
             if self.settings.get("auto_ack") and self.call:
                 ack = lr_build(LR_ACK, self.me, random.getrandbits(32), self.call, self.settings.get("name", ""),
                                struct.pack("<I", p["id"]))
@@ -1294,6 +1308,7 @@ class Mailbox:
                     self.prune()
                 except Exception:
                     log.exception("Postfach: Aufräumen")
+            self.i2c.refresh_noise()
             with self.lock:
                 self.seen = {k: t for k, t in self.seen.items() if now - t < 1800}
                 self.done_x = {k: t for k, t in self.done_x.items() if now - t < 3600}
@@ -1379,10 +1394,13 @@ class Mailbox:
         op = req.get("op")
         if op in ("hello", "time") and isinstance(req.get("time"), (int, float)):
             CLOCK.offer("app", req["time"] / 1000.0)          # Uhrzeit des Handys/PCs in ms
+            tz = req.get("tz")
+            if isinstance(tz, int) and -840 <= tz <= 840 and tz != self.settings.get("tz_min"):
+                self.update_settings({"tz_min": tz})
         if op == "time":
             return {"t": time.time(), "source": CLOCK.source}
         if op == "hello":
-            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app", "security", "mesh"], "head": self.last_id,
+            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app", "security", "mesh", "i2c"], "head": self.last_id,
                     "own_head": self.own_last, "node": self.node_id,
                     "settings": self.settings, "jobs": [j.public() for j in self.jobs],
                     "scan": self.scan_result, "status": self.status(),
@@ -1428,6 +1446,17 @@ class Mailbox:
             return {"job": job.public()}
         if op == "scan_result":
             return {"result": self.scan_result}
+        if op == "i2c":
+            return self.i2c.status()
+        if op == "i2c_scan":
+            return {"found": self.i2c.scan()}
+        if op == "i2c_set":
+            self.update_settings({"i2c": clean_devices(req.get("devices"))})
+            if self.i2c.open():
+                self.i2c.apply()
+            return self.i2c.status()
+        if op == "i2c_test":
+            return {"ok": self.i2c.identify_dev(int(req.get("addr", 0)))}
         if op == "ping":
             return {"t": time.time()}
         return {"error": "unbekannter Befehl %s" % op}

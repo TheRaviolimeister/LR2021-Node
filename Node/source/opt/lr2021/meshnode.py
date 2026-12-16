@@ -480,8 +480,15 @@ def position_payload(lat, lon, alt=None, precision=32):
     return w.out()
 
 
-def telemetry_payload(uptime_s=None, air_util=None):
-    dm = Pb().varint(1, 101)                     # Netzbetrieb
+def telemetry_payload(uptime_s=None, air_util=None, battery=None):
+    """battery = (Ladung in % oder None, Spannung in V) oder None = Netzbetrieb."""
+    dm = Pb()
+    if battery is None:
+        dm.varint(1, 101)                        # Netzbetrieb
+    else:
+        if battery[0] is not None:
+            dm.varint(1, max(0, min(100, int(round(battery[0])))))
+        dm.float32(2, battery[1])
     if air_util is not None:
         dm.float32(4, air_util)
     if uptime_s is not None:
@@ -490,6 +497,18 @@ def telemetry_payload(uptime_s=None, air_util=None):
     if CLOCK.trusted:
         w.fixed32(1, int(time.time()))
     return w.bytes(2, dm.out()).out()
+
+
+def environment_payload(env):
+    """Messwerte (temp °C, hum %, press hPa, lux) als EnvironmentMetrics."""
+    em = Pb()
+    for fld, k in ((1, "temp"), (2, "hum"), (3, "press"), (9, "lux")):
+        if k in env:
+            em.float32(fld, env[k])
+    w = Pb()
+    if CLOCK.trusted:
+        w.fixed32(1, int(time.time()))
+    return w.bytes(3, em.out()).out()
 
 
 def routing_ack(error=0):
@@ -633,8 +652,15 @@ class MeshNode:
         except Exception:
             up = mono() - self.started
         key = None if ham or dest == BROADCAST else self.shared_for(dest)
-        self._tx(role, build(self.me, self._new_id(), self.channels(ham)[0], PORT_TELEMETRY, telemetry_payload(up),
-                             dest=dest, hop_limit=self._hop(), pki_key=key), delay)
+        i2c = getattr(self.box, "i2c", None)
+        self._tx(role, build(self.me, self._new_id(), self.channels(ham)[0], PORT_TELEMETRY,
+                             telemetry_payload(up, battery=i2c.battery() if i2c else None), dest=dest, hop_limit=self._hop(), pki_key=key), delay)
+
+    def send_environment(self, env):
+        """Messwerte der I²C-Sensoren an alle (primärer Kanal)."""
+        for role, v in self.roles().items():
+            self._tx(role, build(self.me, self._new_id(), self.channels(bool(v.get("ham")))[0], PORT_TELEMETRY,
+                                 environment_payload(env), hop_limit=self._hop()))
 
     # ---------------------------------------------------------------- Empfang
     def on_rx(self, role, ev):

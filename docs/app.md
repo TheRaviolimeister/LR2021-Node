@@ -84,6 +84,8 @@ reminds you while the default password is still active.
   same time (TCP 4403).
 - **LoRa-APRS** (licensed amateurs, module B, 433.775 MHz): position beacon, stations on the map and in the node
   list, messages with acknowledgement, optional digipeater and iGate (Settings → LR radio → LoRa-APRS).
+- **I²C devices** (carrier board, Settings → I²C devices): display, sensors, clock, buttons. Plug in a device, tap the
+  plus and search; then choose what the display shows or whether readings go to the display and into the mesh.
 - **Nodes:** every station heard (Meshtastic, MeshCore, LR radio) with signal, hops, device, battery,
   position, distance; request node info, position and telemetry, trace route, favourites, ignore.
 - **Map:** topo, satellite, hybrid (aerial imagery with street names), street; save areas for offline

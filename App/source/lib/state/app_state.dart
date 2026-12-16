@@ -1536,7 +1536,7 @@ class NodeApp extends ChangeNotifier {
         nb = NodeBox.overLink(l);
       }
       // Uhrzeit mitgeben: ohne Internet und GPS stellt die Node damit ihre Uhr
-      nb.hello = await nb.call('hello', {'time': DateTime.now().millisecondsSinceEpoch});
+      nb.hello = await nb.call('hello', {'time': DateTime.now().millisecondsSinceEpoch, 'tz': DateTime.now().timeZoneOffset.inMinutes});
       // Einstellungen, die zu dieser Node gehören, liegen auf der Node: zuerst übernehmen, dann erst verbinden
       // (sonst würde die App sie gleich mit ihren eigenen Werten überschreiben)
       _applyNodeApp(nb);

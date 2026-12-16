@@ -1,7 +1,16 @@
 # Changelog
 
-## 1.10.2
+## 1.11.0
 
+- **I²C devices on the node (carrier board):** Settings → I²C devices. Plug in a device, tap the plus, search, done:
+  the node finds it and suggests what it is; unknown sensors can be described by hand (register, factor, unit).
+  Supported: displays 128×64 (SSD1306, SSD1315, SH1106), climate sensors (BME280, BMP280, BME680/688, SHT3x, SHT4x,
+  AHT20/21, TMP117), light (BH1750), voltage/current/battery (INA219, INA226, MAX17048), clock (DS3231) and an
+  8-pin expander for buttons and LEDs (PCF8574). Needs node software 1.6.
+- **Display on the node:** overview, clock, last message, radio, readings and connection. Pages, brightness, night
+  hours, switching off when idle and rotation are set in the app.
+- **Use of the readings:** show on the display, send to the mesh (off by default), report the battery of the node;
+  a DS3231 keeps the time while the node is switched off.
 - **Node fixed:** after switching the node on (or a power cut) the radio modules kept their factory settings until an
   app connected – lower power, no frequency correction, default 433 MHz channel. The node now restores the last radio
   settings by itself within a few seconds.

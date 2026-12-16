@@ -6,8 +6,19 @@ import 'package:lr2021_app/core/regulatory.dart';
 import 'package:lr2021_app/geo/nmea.dart';
 import 'package:lr2021_app/mesh/meshtastic.dart';
 import 'package:lr2021_app/state/models.dart';
+import 'package:lr2021_app/ui/i2c_section.dart';
 
 void main() {
+  test('I²C: Adresse lesen, Messwerte anzeigen', () {
+    expect(parseI2cAddr('0x3C'), 0x3C);
+    expect(parseI2cAddr(' 3c '), 0x3C);
+    expect(parseI2cAddr('76'), 0x76);
+    expect(parseI2cAddr('0x78'), null);
+    expect(parseI2cAddr('xyz'), null);
+    expect(i2cAddr(8), '0x08');
+    expect(i2cValues({'temp': 21.26, 'hum': 48.4, 'press': 1013.2}, const {}), '21.3 °C · 48 % · 1013 hPa');
+    expect(i2cValues({'value': 12.345}, const {'unit': 'kg', 'digits': 2}), '12.35 kg');
+  });
   test('FeInfo: Rauschen am Standort, ältere Firmware', () {
     final b = ByteData(24);
     void i16(int o, double v) => b.setInt16(o, (v * 10).round(), Endian.little);

@@ -1,6 +1,7 @@
-"""Uhr der Node: Der Pi hat keine Batterie-Uhr. Ohne Internet stellt sie sich nach GPS oder nach der App.
+"""Uhr der Node: Der Pi hat keine Batterie-Uhr. Ohne Internet stellt sie sich nach GPS, nach einem Uhrenbaustein am
+I²C-Anschluss (i2cdev.py) oder nach der App.
 
-Vorrang: Internet (systemd-timesyncd) vor GPS vor App. Wartezeiten im Dienst laufen über mono(), damit ein Sprung
+Vorrang: Internet (systemd-timesyncd) vor GPS vor Uhrenbaustein vor App. Wartezeiten im Dienst laufen über mono(), damit ein Sprung
 der Uhr sie nicht durcheinanderbringt.
 """
 import logging
@@ -14,14 +15,15 @@ log = logging.getLogger("lr2021d.uhr")
 mono = time.monotonic
 NTP_FLAG = "/run/systemd/timesync/synchronized"      # legt systemd-timesyncd nach dem ersten Abgleich an
 MIN_T, MAX_T = 1796083200, 2208988800                # 01.12.2026 … 01.01.2040, alles andere ist unglaubwürdig
-RANK = {"app": 1, "gps": 2}
+RANK = {"app": 1, "rtc": 2, "gps": 3}
+NAMES = {"app": "App", "rtc": "Uhrenbaustein", "gps": "GPS"}
 HOLD_S = 24 * 3600                                    # so lange gilt eine bessere Quelle, auch wenn sie ausfällt
 TOLERANCE_S = 2.0
 
 
 class NodeClock:
     def __init__(self):
-        self.src = None            # "app" | "gps" – womit zuletzt gestellt oder bestätigt wurde
+        self.src = None            # "app" | "rtc" | "gps" – womit zuletzt gestellt oder bestätigt wurde
         self.at = 0.0              # mono() dazu
         self.listeners = []        # Funktion(delta_s, wall_alt) nach dem ersten Stellen seit Dienststart
         self.lock = threading.Lock()
@@ -58,7 +60,7 @@ class NodeClock:
                 except OSError as e:
                     log.warning("Uhr lässt sich nicht stellen: %s", e)
                     return False
-                log.info("Uhr nach %s gestellt (%+.0f s)", "GPS" if src == "gps" else "App", delta)
+                log.info("Uhr nach %s gestellt (%+.0f s)", NAMES[src], delta)
             self.src, self.at = src, mono()
         if abs(delta) > TOLERANCE_S:
             if first:

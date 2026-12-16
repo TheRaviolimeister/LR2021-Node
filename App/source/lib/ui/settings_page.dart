@@ -13,6 +13,7 @@ import '../mesh/meshtastic.dart';
 import '../state/app.dart';
 import '../state/app_state.dart';
 import '../state/models.dart';
+import 'i2c_section.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../i18n.dart';
@@ -698,6 +699,7 @@ class _SettingsPageState extends State<SettingsPage> {
       const _GuideSection(), // 12
       const _SecuritySection(), // 13
       const _AprsSection(), // 14
+      const I2cSection(), // 15
     ];
   }
 
@@ -719,6 +721,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _Cat(Icons.chat_outlined, tr('Chat'), st.sound ? tr('Ton an') : tr('Ton aus'), [5], key: 'chat'),
       _Cat(Icons.map_outlined, tr('Karte und Offline'), tr('{0} · Namen {1}', [st.mapOffline ? 'offline' : 'online', st.mapNames ? 'an' : 'aus']), [10, 6], key: 'map'),
       _Cat(Icons.lan_outlined, tr('Verbindung'), 'Pi ${st.piHost}${st.autoConnect ? tr(' · automatisch') : ''}', [7], key: 'conn'),
+      _Cat(Icons.memory, tr('I²C-Geräte'), tr('Display, Sensoren, Uhr und Taster an der Node'), [15], key: 'i2c'),
       _Cat(Icons.lock_outline, tr('Sicherheit'),
           app.nodeSecurity == null ? tr('Passwort und Bluetooth der Node') : (app.defaultPassword ? tr('Standardpasswort aktiv – bitte ändern') : tr('eigenes Passwort gesetzt')),
           [13], key: 'security'),
@@ -901,6 +904,9 @@ class _GuideSection extends StatelessWidget {
         _step(context, ++n, tr('Karte offline speichern'),
             tr('Lade die Karte deiner Gegend herunter, dann geht sie auch ohne Internet.'),
             [_Link(tr('Karte einstellen'), () => app.openSettings('map'))]),
+        _step(context, ++n, tr('Display und Sensoren'),
+            tr('An die I²C-Buchsen der Trägerplatine passen kleine Displays, Sensoren, eine Uhr oder Taster. Gerät anstecken, in den Einstellungen auf das Plus tippen und suchen lassen. Danach festlegen, was das Display zeigt oder wofür ein Messwert benutzt wird.'),
+            [_Link(tr('I²C-Geräte einrichten'), () => app.openSettings('i2c'))]),
         _step(context, ++n, tr('Loslegen'),
             tr('Im Chat schreiben, Bilder und Sprachnachrichten über LR-Funk schicken, Knoten auf Karte und Radar finden.'),
             [_Link(tr('Chat öffnen'), () => tab(0)), _Link(tr('Knoten ansehen'), () => tab(1))]),

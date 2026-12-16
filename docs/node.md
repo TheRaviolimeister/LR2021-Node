@@ -113,6 +113,27 @@ The I2C/Qwiic sockets and the two 1×4 I2C headers of the carrier board share on
 
 The sockets get 3.3 V from Pi pins 1 and 17.
 
+Devices are set up in the app (Settings → I²C devices): plug in, tap the plus, search, choose what it is for.
+All sockets are one bus, so the node recognises a device by its address, not by its socket – two devices with the
+same address cannot be used together.
+
+| Type | Devices | Addresses |
+|---|---|---|
+| Display 128×64 | SSD1306, SSD1315, SH1106 | 0x3C, 0x3D |
+| Climate | BME280, BMP280, BME680/688 | 0x76, 0x77 |
+| Climate | SHT3x, SHT4x | 0x44–0x46 |
+| Climate | AHT20/21 | 0x38 |
+| Temperature | TMP117 | 0x48–0x4B |
+| Light | BH1750 | 0x23, 0x5C |
+| Voltage, current | INA219, INA226 | 0x40–0x4F |
+| Battery | MAX17048 | 0x36 |
+| Clock | DS3231 | 0x68 |
+| Buttons, LEDs | PCF8574 | 0x20–0x27, 0x38–0x3F |
+| Custom | any sensor with a readable register | any |
+
+Buttons on the PCF8574 connect the pin to GND, LEDs go from 3.3 V through a resistor (330 Ω) to the pin.
+The settings are stored on the node; the devices also work without an app.
+
 - The overlay `lr2021-i2c1` switches on I2C1 at 100 kHz. The bus is always **`/dev/i2c-1`**
   (the overlay sets the device tree alias `i2c1`; other I2C buses such as the PMIC bus get numbers from 2 up).
 - Scan the bus: `sudo i2cdetect -y 1` (package `i2c-tools`, included in the image).
