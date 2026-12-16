@@ -32,6 +32,8 @@ two radio modems, the GPS, Wi-Fi, Bluetooth and USB and makes everything availab
 | 2022 | ESP32 B (LF 433) – modem protocol |
 | 2023 | GPS (NMEA) |
 | 2024 | mailbox – control channel for the app (one JSON line per message) |
+| 4403 | Meshtastic device API (official Meshtastic app / CLI, TCP), can be switched off in the app |
+| 80 `/app/` | web app (when switched on); `/ws/2021…2024` passes the ports above to the browser as WebSocket |
 
 Over the serial console the app starts `/opt/lr2021/serialbridge.py`. After that both modems, the GPS
 and the mailbox run over this one cable (frames `[channel][data]0x00`, channel 1 = A, 2 = B, 3 = GPS,
@@ -56,6 +58,15 @@ own) can still be reached by number.
 - **Quietest frequency:** the node scans a range (e.g. 430–440 MHz) with ESP32 B for a chosen time and
   reports how often each 125 kHz channel was busy; the app shows the quietest ones and applies one.
 - After a restart of an ESP32 the node sets the radio values the app used last.
+- **Meshtastic without the phone** (`meshnode.py`, from lr2021d 1.5): with the settings handed over by the app the
+  node decrypts Meshtastic packets itself, relays them (managed flooding: cancelled when another node was
+  faster), acknowledges direct messages (also PKI), answers node info / position / telemetry requests and sends
+  its own every few hours. Known nodes are kept in `/var/lib/lr2021/mailbox/nodes.json`. With the band bridge
+  switched on, packets heard on one band are repeated on the other (hop limit − 1; not in amateur radio mode).
+- **Meshtastic device API** (`meshapi.py`, TCP 4403): the official Meshtastic apps and the Meshtastic Python
+  CLI (`meshtastic --host 10.42.0.1`) see the node as a Meshtastic device: node list, channels, sending text
+  and direct messages. Settings of the node are made in the RavCom app; texts sent from a Meshtastic app appear
+  in the RavCom chat history too.
 
 ## Credentials (please change after the first start)
 

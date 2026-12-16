@@ -1000,4 +1000,127 @@ const Map<String, String> enTexts = {
       'Password set. The Wi-Fi hotspot restarts – then connect with the new password.',
   'Die Node nutzt noch das Standardpasswort – bitte unter Einstellungen → Sicherheit ändern.':
       'The node still uses the default password – please change it under Settings → Security.',
+  'Schlüssel für Direktnachrichten von der Node übernommen': 'Key for direct messages taken over from the node',
+  'Abdeckung anzeigen':
+      'Show coverage',
+  'Empfang an den Orten, an denen du warst ({0} Felder, Farbe = SNR)':
+      'Reception at the places you have been ({0} cells, colour = SNR)',
+  'Abdeckung: näher heranzoomen':
+      'Coverage: zoom in',
+  'SNR':
+      'SNR',
+  'Abdeckung aufzeichnen':
+      'Record coverage',
+  'Merkt sich zu jedem Paket, wie gut es an deiner GPS-Position ankam (nur mit aktueller Ortung).':
+      'Remembers for every packet how well it arrived at your GPS position (only with a current fix).',
+  'Abdeckung auf der Karte zeigen':
+      'Show coverage on the map',
+  'Abdeckung löschen ({0} Felder)':
+      'Delete coverage ({0} cells)',
+  'Beide Module müssen auf Meshtastic stehen.':
+      'Both modules must be set to Meshtastic.',
+  'Nicht im Amateurfunk-Betrieb (dort unverschlüsselt, 868 MHz bleibt immer verschlüsselt).':
+      'Not in amateur radio mode (unencrypted there, 868 MHz always stays encrypted).',
+  'Nur über die Node (Verbindung über Node-Kabel, Bluetooth oder Netzwerk).':
+      'Only via the node (connection over node cable, Bluetooth or network).',
+  'Brücke 868 ↔ 433 MHz':
+      'Bridge 868 ↔ 433 MHz',
+  'Die Node reicht Meshtastic-Pakete zwischen beiden Bändern weiter und verbindet so zwei getrennte Netze.':
+      'The node passes Meshtastic packets between both bands and so connects two separate networks.',
+  'LoRa-APRS (Funkamateure)':
+      'LoRa-APRS (radio amateurs)',
+  'APRS senden nur mit Amateurfunklizenz (Einstellungen → Funk).':
+      'APRS transmit only with an amateur radio licence (Settings → Radio).',
+  'APRS-Bake {0}':
+      'APRS beacon {0}',
+  'Kein Funkmodul im APRS-Betrieb verbunden (Funk → ESP32 B).':
+      'No radio module in APRS mode connected (Radio → ESP32 B).',
+  'Nachricht so schreiben: RUFZEICHEN: Text':
+      'Write the message like this: CALLSIGN: text',
+  'APRS-Nachricht → {0}: »{1}«':
+      'APRS message → {0}: »{1}«',
+  'Kein APRS-Paket ({0} B)':
+      'No APRS packet ({0} B)',
+  'bestätigt von {0}':
+      'acknowledged by {0}',
+  'APRS-Bestätigung → {0}':
+      'APRS ack → {0}',
+  'APRS weitergeleitet ({0})':
+      'APRS digipeated ({0})',
+  'iGate getrennt: {0}':
+      'iGate disconnected: {0}',
+  'iGate getrennt':
+      'iGate disconnected',
+  'iGate verbunden (APRS-IS)':
+      'iGate connected (APRS-IS)',
+  'iGate: keine Verbindung zum Internet ({0})':
+      'iGate: no internet connection ({0})',
+  'APRS':
+      'APRS',
+  'LoRa-APRS · 433,775 MHz · Nachricht: RUFZEICHEN: Text':
+      'LoRa-APRS · 433.775 MHz · message: CALLSIGN: text',
+  'APRS für Funkamateure auf 433,775 MHz (SF12, 125 kHz). Einschalten unter Funk → ESP32 B → Betriebsart „LoRa-APRS“. Stationen erscheinen auf der Karte und in der Knotenliste, Nachrichten im Chat „APRS“.':
+      'APRS for radio amateurs on 433.775 MHz (SF12, 125 kHz). Switch it on under Radio → ESP32 B → mode “LoRa-APRS”. Stations appear on the map and in the node list, messages in the “APRS” chat.',
+  'SSID':
+      'SSID',
+  'ohne':
+      'none',
+  'Symbol':
+      'Symbol',
+  'Haus':
+      'House',
+  'Auto':
+      'Car',
+  'Fußgänger':
+      'Pedestrian',
+  'Yagi/Funkstation':
+      'Yagi/radio station',
+  'Digipeater':
+      'Digipeater',
+  'Gateway':
+      'Gateway',
+  'Kommentar in der Bake':
+      'Comment in the beacon',
+  'Positionsbake':
+      'Position beacon',
+  'alle 20 min':
+      'every 20 min',
+  'Digipeater (WIDE1-1)':
+      'Digipeater (WIDE1-1)',
+  'Pakete mit WIDE1-1 im Pfad einmal weitersenden ({0} bisher).':
+      'Repeat packets with WIDE1-1 in the path once ({0} so far).',
+  'iGate (ins Internet)':
+      'iGate (to the internet)',
+  '{0} gemeldet':
+      '{0} reported',
+  'Empfangene Pakete an APRS-IS melden (aprs.fi). Braucht Internet auf diesem Gerät.':
+      'Report received packets to APRS-IS (aprs.fi). Needs internet on this device.',
+  'Meshtastic-Apps zulassen (TCP 4403)':
+      'Allow Meshtastic apps (TCP 4403)',
+  'Die offizielle Meshtastic-App oder das Meshtastic-CLI können sich über WLAN/USB mit der Node verbinden ({0}, Port 4403). Diese App arbeitet parallel weiter.':
+      'The official Meshtastic app or the Meshtastic CLI can connect to the node over Wi-Fi/USB ({0}, port 4403). This app keeps working in parallel.',
+  'Web-App auf der Node':
+      'Web app on the node',
+  'Die Node liefert diese App auch als Webseite aus: http://{0}/app/ – im Browser von Handy, Tablet oder PC, ohne Installation. Wird beim nächsten Verbinden mit der Node übernommen.':
+      'The node also serves this app as a web page: http://{0}/app/ – in the browser of a phone, tablet or PC, nothing to install. Applied the next time the app connects to the node.',
+  'ca. {0} KB (Codec2 {1} bit/s)':
+      'approx. {0} KB (Codec2 {1} bit/s)',
+  'Codec2 ist auf diesem Gerät nicht verfügbar':
+      'Codec2 is not available on this device',
+  'Sprachnachricht lässt sich nicht abspielen: {0}':
+      'Voice message cannot be played: {0}',
+  'Sprachnachrichten (LR-Funk)':
+      'Voice messages (LR radio)',
+  'AAC 24 kbit/s (beste Qualität, 15× größer)':
+      'AAC 24 kbit/s (best quality, 15× larger)',
+  'Codec2 {0} bit/s{1}':
+      'Codec2 {0} bit/s{1}',
+  ' (empfohlen)':
+      ' (recommended)',
+  ' (kleinste, schlechter verständlich)':
+      ' (smallest, less intelligible)',
+  'Codec2 ist der Sprachcodec des Amateurfunks (FreeDV): 2 Minuten Sprache sind mit 1600 bit/s nur 24 KB statt 360 KB. Empfänger brauchen RavCom ab 1.10.':
+      'Codec2 is the speech codec of amateur radio (FreeDV): at 1600 bit/s, 2 minutes of speech are only 24 KB instead of 360 KB. Receivers need RavCom 1.10 or later.',
+  'Codec2 ist auf diesem Gerät nicht verfügbar – es wird AAC verwendet.':
+      'Codec2 is not available on this device – AAC is used.',
 };

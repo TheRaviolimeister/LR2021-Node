@@ -20,13 +20,16 @@ import '../core/updater.dart';
 import '../geo/coords.dart' show toMgrs;
 import '../geo/gps.dart';
 import '../geo/nmea.dart';
+import '../mesh/aprs.dart';
 import '../mesh/lr_file.dart';
 import '../mesh/lr_radio.dart';
 import '../mesh/meshcore.dart';
 import '../mesh/meshtastic.dart';
 import '../mesh/pki.dart';
+import 'coverage.dart';
 import 'models.dart';
 import '../i18n.dart';
+import '../core/plat.dart';
 
 /// Ein ESP32-Modem (A = HF 868, B = LF 433).
 class ModemSlot {
@@ -350,23 +353,24 @@ class NodeApp extends ChangeNotifier {
     _initKeys();
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final d = Directory('${dir.path}${Platform.pathSeparator}LR2021');
+      final d = Directory('${dir.path}${Plat.sep}LR2021');
       await d.create(recursive: true);
-      final f = File('${d.path}${Platform.pathSeparator}debug_log.txt');
+      final f = File('${d.path}${Plat.sep}debug_log.txt');
       if (await f.exists() && await f.length() > 5 * 1024 * 1024) {
         await f.rename('${f.path}.alt');
       }
       _dbg = f.openWrite(mode: FileMode.append);
       debugLogPath = f.path;
       _dbg!.writeln(tr('==== App gestartet {0} ====', [DateTime.now().toIso8601String()]));
-      final c = File('${d.path}${Platform.pathSeparator}empfang.csv');
+      final c = File('${d.path}${Plat.sep}empfang.csv');
       final neu = !await c.exists();
       _csv = c.openWrite(mode: FileMode.append);
       csvPath = c.path;
       if (neu) _csv!.writeln('zeit;modul;netz;knoten;name;rssi_dbm;snr_db;hops;knoten_lat;knoten_lon;eigene_lat;eigene_lon;entfernung_km');
       dataDir = d.path;
+      await coverage.load(d.path);
       // Chatverlauf liegt in einer eigenen Datei (ohne Obergrenze von 2000); ältere Versionen: in den Einstellungen
-      final mf = File('${d.path}${Platform.pathSeparator}messages.json');
+      final mf = File('${d.path}${Plat.sep}messages.json');
       _msgFile = mf;
       if (await mf.exists()) {
         final list = jsonDecode(await mf.readAsString()) as List;
@@ -380,7 +384,11 @@ class NodeApp extends ChangeNotifier {
       _log(tr('App'), LogKind.err, tr('Gespeicherte Daten nicht lesbar'), '$e');
     }
     await pruneOld();
-    if (!Platform.isAndroid && !Platform.isIOS) {
+    if (Plat.web) {
+      // Web-App von der Node: beide Module über die Node (WebSocket)
+      a.kind = TransportKind.network;
+      b.kind = TransportKind.network;
+    } else if (!Plat.isAndroid && !Plat.isIOS) {
       // Desktop: Anschlüsse gleich auflisten
       await refreshPorts(a);
       await refreshPorts(b);
@@ -514,6 +522,7 @@ class NodeApp extends ChangeNotifier {
     } catch (e) {
       _log(tr('App'), LogKind.err, tr('Speichern fehlgeschlagen'), '$e');
     }
+    await coverage.save();
     unawaited(_pushOwn());
   }
 
@@ -575,7 +584,7 @@ class NodeApp extends ChangeNotifier {
 
   Future<void> _autoConnect() async {
     for (final s in slots) {
-      final k = availableTransportKinds.where((x) => x.name == _lastKind(s)).firstOrNull;
+      final k = availableTransportKinds.where((x) => x.name == _lastKind(s)).firstOrNull ?? (Plat.web ? TransportKind.network : null);
       if (k == null) continue;
       s.kind = k;
       if (k == TransportKind.usb || k == TransportKind.node || k == TransportKind.bluetooth) {
@@ -889,6 +898,8 @@ class NodeApp extends ChangeNotifier {
         return settings.lrCfg.copy();
       case RadioMode.manual:
         return (s.role == 'A' ? settings.manualA : settings.manualB).copy();
+      case RadioMode.aprs:
+        return LoraCfg(freqHz: aprsFreqHz, bwHz: 125000, sf: 12, cr: 5, sync: 0x12, powerDbm: 0, preamble: 8);
     }
   }
 
@@ -936,7 +947,7 @@ class NodeApp extends ChangeNotifier {
 
   List<RadioMode> modesFor(ModemSlot s) => s.role == 'A'
       ? [RadioMode.meshtastic, RadioMode.meshcore, RadioMode.lrfunk, RadioMode.manual]
-      : [RadioMode.lrfunk, RadioMode.meshtastic, RadioMode.manual];
+      : [RadioMode.lrfunk, RadioMode.meshtastic, RadioMode.aprs, RadioMode.manual];
 
   /// Kanal für Meshtastic auf diesem Modul (im Amateurfunk-Betrieb ohne Schlüssel).
   MtChannel mtChannel(ModemSlot s, [int index = 0]) {
@@ -1102,7 +1113,7 @@ class NodeApp extends ChangeNotifier {
     }
     final now = DateTime.now();
     final mt = _slotFor(RadioMode.meshtastic);
-    if (mt != null) {
+    if (mt != null && !_boxHandlesMt(mt)) {
       if (settings.nodeInfoHours > 0 && now.difference(_lastNodeInfo).inMinutes >= settings.nodeInfoHours * 60) {
         sendNodeInfo();
       }
@@ -1113,6 +1124,10 @@ class NodeApp extends ChangeNotifier {
         sendTelemetry();
       }
     }
+    if (aprsSlot != null && settings.aprsBeaconMin > 0 && now.difference(_lastAprsBeacon).inMinutes >= settings.aprsBeaconMin) {
+      sendAprsBeacon();
+    }
+    if (_tickCount % 30 == 0) _igateTick();
     final lr = _slotFor(RadioMode.lrfunk);
     if (lr != null && settings.lrBeaconMin > 0 && now.difference(_lastBeacon).inMinutes >= settings.lrBeaconMin) {
       sendBeacon();
@@ -1274,6 +1289,7 @@ class NodeApp extends ChangeNotifier {
     text = text.trim();
     if (text.isEmpty) return null;
     if (chat == 'lr') return _sendLr(text);
+    if (chat == 'aprs') return _sendAprs(text);
     final s = meshtasticSlot;
     if (s == null) return tr('Kein Funkmodul im Meshtastic-Betrieb verbunden (Funk → ESP32 A).');
     if (settings.myNum == 0) return tr('Eigene Knoten-ID fehlt – zuerst ESP32 A verbinden.');
@@ -1448,6 +1464,55 @@ class NodeApp extends ChangeNotifier {
       modeOf(s) == RadioMode.lrfunk &&
       settings.callsign.trim().isNotEmpty;
 
+  /// Übernimmt die Node die Meshtastic-Aufgaben dieses Moduls (Weiterleiten, Bestätigen, Antworten, Visitenkarte)?
+  bool _boxHandlesMt(ModemSlot s) =>
+      boxActive && box!.caps.contains('mesh') && viaNode(s.kind) && modeOf(s) == RadioMode.meshtastic && settings.myNum != 0;
+
+  /// Warum die Band-Brücke gerade nicht arbeiten kann (null = sie kann).
+  String? get bridgeBlocker {
+    if (modeOf(a) != RadioMode.meshtastic || modeOf(b) != RadioMode.meshtastic) return tr('Beide Module müssen auf Meshtastic stehen.');
+    if (hamMode(a) || hamMode(b)) return tr('Nicht im Amateurfunk-Betrieb (dort unverschlüsselt, 868 MHz bleibt immer verschlüsselt).');
+    if (!boxActive || !box!.caps.contains('mesh')) return tr('Nur über die Node (Verbindung über Node-Kabel, Bluetooth oder Netzwerk).');
+    return null;
+  }
+
+  /// Meshtastic-Einstellungen für die Node (meshnode.py).
+  Map<String, dynamic> _meshCfg() => {
+        'on': true,
+        'roles': {
+          for (final s in slots)
+            if (modeOf(s) == RadioMode.meshtastic) s.role: {'ham': hamMode(s)}
+        },
+        'channels': [for (final c in settings.channels) c.toJson()],
+        'priv': settings.pkiPrivate,
+        'long': _cut(settings.longName, 39),
+        'short': settings.shortName,
+        'call': settings.callsign.trim().toUpperCase(),
+        'role': settings.mtRole,
+        'rebc': settings.rebroadcast,
+        'hop': settings.hopLimit,
+        'niH': settings.nodeInfoHours,
+        'pos': settings.sharePosition,
+        'posInt': settings.posIntervalMin,
+        'posPrec': settings.posPrecision,
+        'telInt': settings.telemetryMin,
+        'bridge': settings.mtBridge,
+        'api': settings.mtApi,
+        'preset': settings.mtPreset,
+        if (settings.lat != null && settings.lon != null) ...{'lat': settings.lat, 'lon': settings.lon, 'alt': settings.alt},
+      };
+
+  /// Der Meshtastic-Schlüssel gehört der Node: hat sie schon einen, nimmt die App ihn (gleiche Kennung = gleicher Schlüssel).
+  void _adoptNodeKey(NodeBox nb) {
+    final k = (((nb.hello['settings'] as Map?)?['mesh'] as Map?)?['priv']) as String?;
+    if (k == null || k.isEmpty || k == settings.pkiPrivate) return;
+    settings.pkiPrivate = k;
+    _shared.clear();
+    _initKeys();
+    _log(tr('Node'), LogKind.info, tr('Schlüssel für Direktnachrichten von der Node übernommen'));
+    _scheduleSave();
+  }
+
   Future<void> _connectBox(ModemSlot s) async {
     if (boxActive || _boxOpening) return;
     _boxOpening = true;
@@ -1468,6 +1533,7 @@ class NodeApp extends ChangeNotifier {
       // Einstellungen, die zu dieser Node gehören, liegen auf der Node: zuerst übernehmen, dann erst verbinden
       // (sonst würde die App sie gleich mit ihren eigenen Werten überschreiben)
       _applyNodeApp(nb);
+      _adoptNodeKey(nb);
       nodeSecurity = (nb.hello['security'] as Map?)?.cast<String, dynamic>();
       if (defaultPassword) {
         notice(tr('Die Node nutzt noch das Standardpasswort – bitte unter Einstellungen → Sicherheit ändern.'));
@@ -1555,6 +1621,7 @@ class NodeApp extends ChangeNotifier {
           'radio': radio,
           if (nb.caps.contains('keep')) 'keep_days': settings.keepDays,
           if (nb.caps.contains('app')) 'app': _nodeApp(),
+          if (nb.caps.contains('mesh')) 'mesh': _meshCfg(),
         }
       });
     } catch (_) {}
@@ -1568,7 +1635,8 @@ class NodeApp extends ChangeNotifier {
   static const _nodeKeys = [
     'long', 'short', 'call', 'ch', 'preset', 'pwrHf', 'pwrLf', 'pwrAuto', 'lic', 'hop', 'role', 'rebc', 'modeA',
     'modeB', 'lr', 'manA', 'manB', 'ovrA', 'ovrB', 'lrAck', 'lrFile2', 'lrFile24', 'lrFileLoud', 'lrFileClear',
-    'lrBeacon', 'niH', 'pos', 'posInt', 'posPrec', 'telInt', 'gainHf', 'gainLf', 'keep',
+    'lrBeacon', 'niH', 'pos', 'posInt', 'posPrec', 'telInt', 'gainHf', 'gainLf', 'keep', 'mtBridge', 'mtApi', 'nodeWebApp',
+    'aprsSsid', 'aprsBcn', 'aprsSym', 'aprsCmt', 'aprsDigi', 'aprsIgate',
   ];
 
   /// Alte Standardnamen („LR2021 …“) durch RavCom ersetzen: Trägerplatine (mit 868-Endstufe) = RavCom V1,
@@ -1725,9 +1793,9 @@ class NodeApp extends ChangeNotifier {
           if (fname != null && dataDir != null) {
             try {
               final f = await nb.call('file_get', {'name': fname}, const Duration(seconds: 60));
-              final dir = Directory('$dataDir${Platform.pathSeparator}sent');
+              final dir = Directory('$dataDir${Plat.sep}sent');
               await dir.create(recursive: true);
-              final out = File('${dir.path}${Platform.pathSeparator}$fname');
+              final out = File('${dir.path}${Plat.sep}$fname');
               await out.writeAsBytes(base64Decode(f['data'] as String));
               m
                 ..file = out.path
@@ -1798,6 +1866,10 @@ class NodeApp extends ChangeNotifier {
     final e = RxEvent((it['rssi'] as num? ?? 0).toDouble(), (it['snr'] as num? ?? 0).toDouble(), (it['fe'] as num? ?? 0).toInt(),
         false, 0, data,
         at: DateTime.fromMillisecondsSinceEpoch(((it['t'] as num? ?? 0) * 1000).round()), replay: true);
+    // die Node merkt sich ihre GPS-Position zu jedem Paket
+    if (it['lat'] is num && it['lon'] is num) {
+      _recordCoverage(e, lat: (it['lat'] as num).toDouble(), lon: (it['lon'] as num).toDouble());
+    }
     runZoned(() {
       try {
         _onRx(s, e);
@@ -2454,14 +2526,14 @@ class NodeApp extends ChangeNotifier {
     var name = x.name.isEmpty ? 'lr2021_${x.xfer.toRadixString(16)}' : x.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final d = Directory('${dir.path}${Platform.pathSeparator}LR2021${Platform.pathSeparator}received');
+      final d = Directory('${dir.path}${Plat.sep}LR2021${Plat.sep}received');
       await d.create(recursive: true);
-      var f = File('${d.path}${Platform.pathSeparator}$name');
+      var f = File('${d.path}${Plat.sep}$name');
       var k = 1;
       while (await f.exists()) {
         final dot = name.lastIndexOf('.');
         final n2 = dot > 0 ? '${name.substring(0, dot)}_$k${name.substring(dot)}' : '${name}_$k';
-        f = File('${d.path}${Platform.pathSeparator}$n2');
+        f = File('${d.path}${Plat.sep}$n2');
         k++;
       }
       await f.writeAsBytes(data);
@@ -2641,8 +2713,30 @@ class NodeApp extends ChangeNotifier {
 
   final NodeGps nodeGps = NodeGps();
   String gpsFrom = '';
+  DateTime? _fixAt; // letzte echte Ortung (GPS der Node oder des Geräts)
+
+  /// Abdeckungskarte (Empfang an der eigenen Position).
+  final Coverage coverage = Coverage();
+
+  void _recordCoverage(RxEvent e, {double? lat, double? lon}) {
+    if (!settings.covRec || e.crcError) return;
+    if (lat == null || lon == null) {
+      final t = _fixAt;
+      if (t == null || DateTime.now().difference(t).inSeconds > 120) return; // nur mit aktueller Ortung
+      lat = settings.lat;
+      lon = settings.lon;
+      if (lat == null || lon == null) return;
+    }
+    coverage.add(lat, lon, e.rssi, e.snr, e.at);
+  }
+
+  Future<void> clearCoverage() async {
+    await coverage.clear();
+    notifyListeners();
+  }
 
   void _applyFix(GpsFix f, String from) {
+    _fixAt = DateTime.now();
     settings.lat = f.lat;
     settings.lon = f.lon;
     if (f.alt != null && f.alt != 0) settings.alt = f.alt!.round();
@@ -2684,9 +2778,12 @@ class NodeApp extends ChangeNotifier {
         nodeGps.start(settings.piHost, (f) => _applyFix(f, tr('Node')));
       }
     }
-    if (src == 'geraet' || src == 'auto') {
+    // Automatik am PC nur mit Node-GPS: die Windows-Ortung schätzt ohne GPS-Empfänger nur grob (IP/WLAN)
+    final desktop = Plat.isWindows || Plat.isLinux || Plat.isMacOS;
+    if (src == 'geraet' || (src == 'auto' && !desktop)) {
       err = await gps.start((f) {
         if (src == 'auto' && _nodeFixFresh) return; // Node-GPS hat Vorrang
+        if (src == 'auto' && (f.accuracy ?? 0) > 1000) return; // grobe Schätzung statt GPS
         _applyFix(f, tr('Gerät'));
       });
       if (err != null) _log(tr('App'), LogKind.warn, tr('Geräte-GPS: {0}', [err]));
@@ -2840,16 +2937,25 @@ class NodeApp extends ChangeNotifier {
       tr('{0} dBm · SNR {1} · Δf {2} kHz', [e.rssi.toStringAsFixed(0), e.snr.toStringAsFixed(1), (e.freqErr / 1000).toStringAsFixed(1)]);
 
   void _onRx(ModemSlot s, RxEvent e) {
+    if (!e.replay) _recordCoverage(e);
     if (e.crcError) {
       _log(s.role, LogKind.warn, tr('Paket mit CRC-Fehler ({0} B)', [e.data.length]), '${_sig(e)}  ${hex(e.data)}');
       return;
     }
     switch (modeOf(s)) {
       case RadioMode.meshtastic:
-        _onMeshtastic(s, e);
+        if (_boxHandlesMt(s) && !e.replay) {
+          // die Node leitet weiter, bestätigt und antwortet – hier nur auswerten
+          runZoned(() => _onMeshtastic(s, e), zoneValues: {#lrMute: true});
+        } else {
+          _onMeshtastic(s, e);
+        }
         break;
       case RadioMode.meshcore:
         _onMeshCore(s, e);
+        break;
+      case RadioMode.aprs:
+        _onAprs(s, e);
         break;
       case RadioMode.lrfunk:
         if (_boxHandlesLr(s) && !e.replay) {
@@ -3046,7 +3152,7 @@ class NodeApp extends ChangeNotifier {
         final pk = a['pubkey'];
         if (pk is Uint8List && pk.length == 32) {
           n.pubKey = Uint8List.fromList(pk);
-          if (_keyWait.containsKey(p.from)) _flushKeyWait(p.from);
+          if (_keyWait.containsKey(p.from)) runZoned(() => _flushKeyWait(p.from), zoneValues: {#lrMute: false});
         }
         final asked = n.askedInfo;
         if (n.infoAt == null || (asked != null && e.at.difference(asked).inMinutes < 5)) {
@@ -3244,12 +3350,212 @@ class NodeApp extends ChangeNotifier {
     _scheduleSave();
   }
 
+  // ------------------------------------------------------------------ LoRa-APRS (Funkamateure)
+  ModemSlot? get aprsSlot => _slotFor(RadioMode.aprs);
+  String get aprsCall {
+    final c = settings.callsign.trim().toUpperCase();
+    return settings.aprsSsid > 0 ? '$c-${settings.aprsSsid}' : c;
+  }
+
+  /// Warum APRS nicht senden darf (null = darf).
+  String? get aprsTxBlocker {
+    if (!settings.licensed) return tr('APRS senden nur mit Amateurfunklizenz (Einstellungen → Funk).');
+    if (settings.callsign.trim().isEmpty) return tr('Bitte zuerst dein Rufzeichen in den Einstellungen eintragen.');
+    return null;
+  }
+
+  DateTime _lastAprsBeacon = DateTime.fromMillisecondsSinceEpoch(0);
+  final Map<String, DateTime> _aprsSeen = {};
+  final Map<String, Message> _awaitAprsAck = {};
+  int _aprsMsgNo = 0;
+  int aprsDigied = 0, aprsGated = 0;
+
+  void sendAprsBeacon() {
+    _lastAprsBeacon = DateTime.now();
+    final s = aprsSlot;
+    final lat = settings.lat, lon = settings.lon;
+    if (s == null || aprsTxBlocker != null || lat == null || lon == null) return;
+    final info = aprsPositionInfo(lat, lon, symTable: settings.aprsSym[0], symCode: settings.aprsSym[1], comment: settings.aprsComment);
+    _enqueue(s, buildAprs(aprsCall, info), tr('APRS-Bake {0}', [aprsCall]));
+  }
+
+  String? _sendAprs(String text) {
+    final s = aprsSlot;
+    if (s == null) return tr('Kein Funkmodul im APRS-Betrieb verbunden (Funk → ESP32 B).');
+    final blk = aprsTxBlocker;
+    if (blk != null) return blk;
+    final m = RegExp(r'^@?([A-Za-z0-9]{1,2}[0-9][A-Za-z0-9]{1,4}(-[0-9]{1,2})?)[:\s]\s*(.+)$').firstMatch(text);
+    if (m == null) return tr('Nachricht so schreiben: RUFZEICHEN: Text');
+    final to = m.group(1)!.toUpperCase();
+    final body = m.group(3)!.replaceAll(RegExp(r'[|~{]'), '');
+    for (final part in _split(body, 67)) {
+      _aprsMsgNo = (_aprsMsgNo % 999) + 1;
+      final id = '$_aprsMsgNo';
+      final msg = Message(
+          chat: 'aprs',
+          from: 'aprs:$aprsCall',
+          fromName: aprsCall,
+          text: '→ $to: $part',
+          at: DateTime.now(),
+          mine: true,
+          status: MsgStatus.pending,
+          pktId: _aprsMsgNo);
+      messages.add(msg);
+      _awaitAprsAck['$to:$id'] = msg;
+      final pkt = buildAprs(aprsCall, aprsMessageInfo(to, part, id));
+      void send(int attempt) {
+        _enqueue(s, pkt, tr('APRS-Nachricht → {0}: »{1}«', [to, part]), (ev) {
+          if (msg.status == MsgStatus.pending || msg.status == MsgStatus.sent) {
+            msg.status = ev.ok ? MsgStatus.sent : MsgStatus.failed;
+            if (!ev.ok) msg.info = statusText(ev.status);
+          }
+          _scheduleSave();
+          // ohne Bestätigung bis zu 3× wiederholen (APRS-Brauch: 30 s, 60 s, 120 s)
+          if (ev.ok && attempt < 3) {
+            Timer(Duration(seconds: 30 << attempt), () {
+              if (msg.status == MsgStatus.sent) send(attempt + 1);
+            });
+          }
+        });
+      }
+
+      send(0);
+    }
+    _scheduleSave();
+    notifyListeners();
+    return null;
+  }
+
+  void _onAprs(ModemSlot s, RxEvent e) {
+    final p = parseAprs(e.data);
+    if (p == null) {
+      _log(s.role, LogKind.rx, tr('Kein APRS-Paket ({0} B)', [e.data.length]), '${_sig(e)}  ${hex(e.data)}');
+      return;
+    }
+    final me = aprsCall;
+    _log(s.role, LogKind.rx, 'APRS ${p.src}: ${p.info}', '${_sig(e)}  ${p.tnc2}');
+    if (p.src.toUpperCase() == me) return;
+    final dupKey = 'aprs:${p.src}:${p.info}';
+    final dup = _aprsSeen[dupKey] != null && e.at.difference(_aprsSeen[dupKey]!).inSeconds < 30;
+    _aprsSeen[dupKey] = e.at;
+    _aprsSeen.removeWhere((k, t) => e.at.difference(t).inMinutes > 10);
+    final key = 'aprs:${p.src.toUpperCase()}';
+    final n = _node(key, Net.aprs, 0, s, e, hops: p.path.any((h) => h.endsWith('*')) ? 1 : 0);
+    n.shortName = p.src.toUpperCase();
+    if (n.longName.isEmpty) n.longName = p.src.toUpperCase();
+    n.hw = 'APRS ${p.symTable}${p.symCode}';
+    if (p.hasPos) {
+      n.lat = p.lat;
+      n.lon = p.lon;
+      if (n.posAt == null) notice(tr('Position von {0} erhalten', [n.display]));
+      n.posAt = e.at;
+      if (p.comment.isNotEmpty) n.role = p.comment.length > 40 ? p.comment.substring(0, 40) : p.comment;
+    }
+    if (dup) return;
+    // iGate: empfangene Pakete ins Internet
+    if (settings.aprsIgate && aprsTxBlocker == null && aprsGateable(p) && Zone.current[#lrReplay] != true) {
+      _igateSend('${p.src}>${[p.dest, ...p.path].join(',')},qAO,$me:${p.info}');
+    }
+    final to = p.msgTo?.toUpperCase();
+    if (to != null && to == me) {
+      if (p.ackId != null) {
+        final m = _awaitAprsAck.remove('${p.src.toUpperCase()}:${p.ackId}');
+        if (m != null) {
+          m.status = MsgStatus.acked;
+          m.info = tr('bestätigt von {0}', [p.src]);
+        }
+      } else if (p.msgText != null) {
+        messages.add(Message(
+            chat: 'aprs',
+            from: key,
+            fromName: p.src.toUpperCase(),
+            text: p.msgText!,
+            at: e.at,
+            mine: false,
+            status: MsgStatus.received,
+            pktId: 0,
+            rssi: e.rssi,
+            snr: e.snr,
+            hops: 0));
+        if (openChat != 'aprs') unread['aprs'] = (unread['aprs'] ?? 0) + 1;
+        if (settings.sound) SystemSound.play(SystemSoundType.alert);
+        if (p.msgId != null && aprsTxBlocker == null) {
+          final ack = buildAprs(me, aprsAckInfo(p.src, p.msgId!));
+          Timer(Duration(milliseconds: 500 + _rnd.nextInt(1500)), () => _enqueue(s, ack, tr('APRS-Bestätigung → {0}', [p.src])));
+        }
+      }
+    } else if (settings.aprsDigi && aprsTxBlocker == null) {
+      final d = aprsDigipeat(p, me);
+      if (d != null) {
+        aprsDigied++;
+        Timer(Duration(milliseconds: 200 + _rnd.nextInt(800)), () => _enqueue(s, d, tr('APRS weitergeleitet ({0})', [p.src])));
+      }
+    }
+    _scheduleSave();
+  }
+
+  // iGate (APRS-IS): eine TCP-Verbindung, nur hochladen
+  Socket? _igate;
+  bool _igateConnecting = false;
+  DateTime _igateLast = DateTime.fromMillisecondsSinceEpoch(0);
+  String igateStatus = '';
+
+  Future<void> _igateSend(String line) async {
+    try {
+      if (_igate == null) await _igateConnect();
+      _igate?.write('$line\r\n');
+      _igateLast = DateTime.now();
+      aprsGated++;
+    } catch (e) {
+      igateStatus = tr('iGate getrennt: {0}', ['$e']);
+      _igate?.destroy();
+      _igate = null;
+    }
+  }
+
+  Future<void> _igateConnect() async {
+    if (_igateConnecting) return;
+    _igateConnecting = true;
+    try {
+      final sock = await Socket.connect('rotate.aprs2.net', 14580, timeout: const Duration(seconds: 10));
+      sock.write('user $aprsCall pass ${aprsPasscode(aprsCall)} vers RavCom $appVersion\r\n');
+      sock.listen((_) {}, onDone: () {
+        if (identical(_igate, sock)) _igate = null;
+        igateStatus = tr('iGate getrennt');
+      }, onError: (_) {
+        if (identical(_igate, sock)) _igate = null;
+      });
+      _igate = sock;
+      igateStatus = tr('iGate verbunden (APRS-IS)');
+      _log(tr('App'), LogKind.info, igateStatus);
+    } catch (e) {
+      igateStatus = tr('iGate: keine Verbindung zum Internet ({0})', ['$e']);
+      _log(tr('App'), LogKind.warn, igateStatus);
+    } finally {
+      _igateConnecting = false;
+    }
+  }
+
+  void _igateTick() {
+    if ((!settings.aprsIgate || aprsSlot == null) && _igate != null) {
+      _igate?.destroy();
+      _igate = null;
+      igateStatus = '';
+    } else if (_igate != null && DateTime.now().difference(_igateLast).inMinutes >= 5) {
+      _igate!.write('# RavCom\r\n'); // Lebenszeichen, sonst trennt der Server
+      _igateLast = DateTime.now();
+    }
+  }
+
   // ------------------------------------------------------------------ Chats
   List<ChatInfo> get chats {
     final out = <ChatInfo>[];
     for (var i = 0; i < settings.channels.length; i++) {
       final c = settings.channels[i];
       out.add(ChatInfo('mt:$i', c.name, tr('Meshtastic-Kanal · {0}', [mtPresets[settings.mtPreset].name]), Net.mt));
+    }
+    if (settings.modeB == RadioMode.aprs || messages.any((m) => m.chat == 'aprs')) {
+      out.add(ChatInfo('aprs', tr('APRS'), tr('LoRa-APRS · 433,775 MHz · Nachricht: RUFZEICHEN: Text'), Net.aprs));
     }
     out.add(ChatInfo('lr', tr('LR-Funk 70 cm'), tr('eigener Kanal · {0} MHz', [(settings.lrCfg.freqHz / 1e6).toStringAsFixed(3)]), Net.lr));
     final dms = <String>{};

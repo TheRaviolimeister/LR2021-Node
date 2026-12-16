@@ -10,9 +10,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../i18n.dart';
+import 'plat.dart';
 
 /// Version dieser App (beim Bauen per --dart-define=APP_VERSION=… gesetzt).
-const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.9.0');
+const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.10.0');
 
 /// GitHub-Repository mit den Releases (beim Bauen per --dart-define=UPDATE_REPO=besitzer/name gesetzt).
 const updateRepo = String.fromEnvironment('UPDATE_REPO', defaultValue: 'TheRaviolimeister/LR2021-Node');
@@ -45,10 +46,10 @@ class Updater extends ChangeNotifier {
   static const cdnBase = 'https://cdn.jsdelivr.net/gh/$updateRepo@dist';
 
   static String get platformAsset {
-    if (Platform.isAndroid) return 'LR2021-Node-android.apk';
-    if (Platform.isWindows) return 'LR2021-Node-windows-x64.zip';
-    if (Platform.isLinux) return 'LR2021-Node-linux-x64.tar.gz';
-    if (Platform.isIOS) return 'LR2021-Node-ios.ipa';
+    if (Plat.isAndroid) return 'LR2021-Node-android.apk';
+    if (Plat.isWindows) return 'LR2021-Node-windows-x64.zip';
+    if (Plat.isLinux) return 'LR2021-Node-linux-x64.tar.gz';
+    if (Plat.isIOS) return 'LR2021-Node-ios.ipa';
     return '';
   }
 
@@ -189,8 +190,8 @@ class Updater extends ChangeNotifier {
   /// Ordner für Downloads. Android: App-Datenordner (den Cache-Ordner darf das System jederzeit leeren,
   /// z. B. bei wenig Speicher – dann verschwindet die APK mitten im Download).
   Future<Directory> _updateDir() async {
-    final base = Platform.isAndroid ? await getApplicationSupportDirectory() : await getTemporaryDirectory();
-    final dir = Directory('${base.path}${Platform.pathSeparator}lr2021_update');
+    final base = Plat.isAndroid ? await getApplicationSupportDirectory() : await getTemporaryDirectory();
+    final dir = Directory('${base.path}${Plat.sep}lr2021_update');
     await dir.create(recursive: true);
     return dir;
   }
@@ -205,7 +206,7 @@ class Updater extends ChangeNotifier {
         } catch (_) {}
       }
     } catch (_) {}
-    final sep = Platform.pathSeparator;
+    final sep = Plat.sep;
     final f = File('${dir.path}$sep${u.assetName}');
     final urls = [u.assetUrl, u.mirrorUrl].where((x) => x.isNotEmpty).toSet().toList();
     final errors = <String>[];
@@ -236,7 +237,7 @@ class Updater extends ChangeNotifier {
   Future<String?> install() async {
     final u = available;
     if (u == null) return tr('Kein Update verfügbar.');
-    if (Platform.isIOS) {
+    if (Plat.isIOS) {
       // iOS erlaubt keine Installation aus der App heraus: Release-Seite öffnen (AltStore/SideStore installiert)
       final ok = await launchUrl(Uri.parse(u.pageUrl), mode: LaunchMode.externalApplication);
       return ok ? null : tr('Seite konnte nicht geöffnet werden: {0}', [u.pageUrl]);
@@ -251,19 +252,19 @@ class Updater extends ChangeNotifier {
       final f = await _download(u);
       status = tr('installiere …');
       notifyListeners();
-      if (Platform.isAndroid) {
+      if (Plat.isAndroid) {
         final r = await OpenFilex.open(f.path, type: 'application/vnd.android.package-archive');
         if (r.type != ResultType.done) return tr('Installation nicht gestartet: {0}', [r.message]);
         return null;
       }
       final exe = File(Platform.resolvedExecutable);
       final appDir = exe.parent.path;
-      final newDir = Directory('${f.parent.path}${Platform.pathSeparator}neu');
+      final newDir = Directory('${f.parent.path}${Plat.sep}neu');
       await newDir.create(recursive: true);
       final bytes = await f.readAsBytes();
-      final Archive arch = Platform.isWindows ? ZipDecoder().decodeBytes(bytes) : TarDecoder().decodeBytes(GZipDecoder().decodeBytes(bytes));
+      final Archive arch = Plat.isWindows ? ZipDecoder().decodeBytes(bytes) : TarDecoder().decodeBytes(GZipDecoder().decodeBytes(bytes));
       for (final e in arch) {
-        final out = '${newDir.path}${Platform.pathSeparator}${e.name.replaceAll('/', Platform.pathSeparator)}';
+        final out = '${newDir.path}${Plat.sep}${e.name.replaceAll('/', Plat.sep)}';
         if (e.isFile) {
           final o = File(out);
           await o.parent.create(recursive: true);
@@ -281,7 +282,7 @@ class Updater extends ChangeNotifier {
           break;
         }
       }
-      if (Platform.isWindows) {
+      if (Plat.isWindows) {
         final bat = File('${f.parent.path}\\update.bat');
         await bat.writeAsString('@echo off\r\n'
             ':warten\r\n'
@@ -302,7 +303,7 @@ class Updater extends ChangeNotifier {
       exit(0);
     } catch (e) {
       status = tr('Update fehlgeschlagen: {0}', [e.toString().replaceFirst('Exception: ', '')]);
-      if (Platform.isAndroid) {
+      if (Plat.isAndroid) {
         // Ausweg: APK im Browser laden lassen, der Nutzer installiert sie aus den Downloads
         final link = u.mirrorUrl.isNotEmpty ? u.mirrorUrl : u.assetUrl;
         try {

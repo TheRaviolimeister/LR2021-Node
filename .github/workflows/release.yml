@@ -241,8 +241,38 @@ jobs:
           name: firmware
           path: LR2021-Modem-*.bin
 
+  web:
+    needs: [version, test]
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: App/source
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: |
+          flutter create --platforms=web --project-name lr2021_app --org de.lr2021 . > /dev/null
+          flutter pub get
+      - run: >
+          flutter build web --release --no-web-resources-cdn --base-href /app/
+          --dart-define=APP_VERSION=${{ needs.version.outputs.v }}
+          --dart-define=UPDATE_REPO=${{ github.repository }}
+      - name: Shrink for the node
+        run: |
+          cd build/web
+          find . -name '*.symbols' -delete
+          find . -type f \( -name '*.js' -o -name '*.wasm' -o -name '*.json' -o -name '*.otf' -o -name '*.ttf' \) -size +8k -exec gzip -9 -k {} \;
+          du -sh .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webapp
+          path: App/source/build/web
+
   node:
-    needs: [version, firmware]
+    needs: [version, firmware, web]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -250,11 +280,16 @@ jobs:
         with:
           name: firmware
           path: Node/source/opt/lr2021/firmware
+      - uses: actions/download-artifact@v4
+        with:
+          name: webapp
+          path: Node/source/opt/lr2021/webapp
       - name: Node update package
         run: |
           ls -l Node/source/opt/lr2021/firmware
           test -s Node/source/opt/lr2021/firmware/LR2021-Modem-A.bin
           test -s Node/source/opt/lr2021/firmware/LR2021-Modem-B.bin
+          test -s Node/source/opt/lr2021/webapp/index.html
           cd Node/source
           tar -czf "../../LR2021-Node-update-${{ needs.version.outputs.v }}.tar.gz" \
             --exclude __pycache__ --exclude '*.pyc' \

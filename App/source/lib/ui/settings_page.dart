@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
 
@@ -17,6 +16,8 @@ import '../state/models.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../i18n.dart';
+import '../core/plat.dart';
+import '../core/voice.dart';
 
 class SettingsPage extends StatefulWidget {
   SettingsPage({super.key});
@@ -251,6 +252,28 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Text(tr('{0} weitergeleitet, {1} unnötig (schon von anderen gesendet)', [app.relayed, app.relayCancelled]),
                 style: TextStyle(color: rc.muted, fontSize: 12)),
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Brücke 868 ↔ 433 MHz')),
+            subtitle: Text(st.mtBridge && app.bridgeBlocker != null
+                ? app.bridgeBlocker!
+                : tr('Die Node reicht Meshtastic-Pakete zwischen beiden Bändern weiter und verbindet so zwei getrennte Netze.')),
+            value: st.mtBridge,
+            onChanged: (v) => setState(() {
+              st.mtBridge = v;
+              _save();
+            }),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Meshtastic-Apps zulassen (TCP 4403)')),
+            subtitle: Text(tr('Die offizielle Meshtastic-App oder das Meshtastic-CLI können sich über WLAN/USB mit der Node verbinden ({0}, Port 4403). Diese App arbeitet parallel weiter.', [st.piHost])),
+            value: st.mtApi,
+            onChanged: (v) => setState(() {
+              st.mtApi = v;
+              _save();
+            }),
+          ),
           SizedBox(height: 12),
           _drop<int>(tr('Eigene Telemetrie senden'), st.telemetryMin, {
             0: 'aus',
@@ -473,6 +496,31 @@ class _SettingsPageState extends State<SettingsPage> {
               _save();
             }),
           ),
+          if (!Plat.web) ...[
+            Text(tr('Sprachnachrichten (LR-Funk)'), style: TextStyle(color: rc.muted, fontSize: 12.5)),
+            DropdownButton<int>(
+              value: [-1, ...Voice.modes].contains(st.voiceCodec) ? st.voiceCodec : 2,
+              isExpanded: true,
+              items: [
+                for (final m in [...Voice.modes, -1])
+                  DropdownMenuItem(
+                      value: m,
+                      child: Text(m < 0
+                          ? tr('AAC 24 kbit/s (beste Qualität, 15× größer)')
+                          : tr('Codec2 {0} bit/s{1}', [Voice.bitrate(m), m == 2 ? tr(' (empfohlen)') : m == 8 ? tr(' (kleinste, schlechter verständlich)') : '']))),
+              ],
+              onChanged: (v) => setState(() {
+                st.voiceCodec = v ?? 2;
+                _save();
+              }),
+            ),
+            Text(
+                Voice.codec2
+                    ? tr('Codec2 ist der Sprachcodec des Amateurfunks (FreeDV): 2 Minuten Sprache sind mit 1600 bit/s nur 24 KB statt 360 KB. Empfänger brauchen RavCom ab 1.10.')
+                    : tr('Codec2 ist auf diesem Gerät nicht verfügbar – es wird AAC verwendet.'),
+                style: TextStyle(color: rc.muted, fontSize: 12)),
+            const SizedBox(height: 12),
+          ],
           TextField(
             controller: _quick,
             minLines: 3,
@@ -485,7 +533,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ]),
       ),
-      const _MapCacheSection(),
+      if (!Plat.web) const _MapCacheSection(),
       Section(
         title: tr('Verbindung'),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -510,6 +558,16 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 6),
           Text(tr('Funk → Verbindung „Netzwerk (Pi)“. Ports 2021 (HF) und 2022 (LF).'),
               style: TextStyle(color: rc.muted, fontSize: 12)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Web-App auf der Node')),
+            subtitle: Text(tr('Die Node liefert diese App auch als Webseite aus: http://{0}/app/ – im Browser von Handy, Tablet oder PC, ohne Installation. Wird beim nächsten Verbinden mit der Node übernommen.', [st.piHost])),
+            value: st.nodeWebApp,
+            onChanged: (v) => setState(() {
+              st.nodeWebApp = v;
+              _save();
+            }),
+          ),
           const SizedBox(height: 16),
           Text(tr('Node-Kabel (USB-Konsole)'), style: TextStyle(fontWeight: FontWeight.w600, color: rc.muted)),
           Row(children: [
@@ -639,6 +697,7 @@ class _SettingsPageState extends State<SettingsPage> {
       const _UpdateSection(), // 11
       const _GuideSection(), // 12
       const _SecuritySection(), // 13
+      const _AprsSection(), // 14
     ];
   }
 
@@ -656,7 +715,7 @@ class _SettingsPageState extends State<SettingsPage> {
           tr('{0}{1} · Korrektur {2} / {3} kHz', [st.powerAuto ? tr('Leistung automatisch') : tr('Leistung von Hand'), st.licensed ? tr(' · Lizenz') : '', (st.freqCorrA / 1000).toStringAsFixed(1), (st.freqCorrB / 1000).toStringAsFixed(1)]),
           [2, 9], key: 'radio'),
       _Cat(Icons.my_location, tr('Position und GPS'), '${app.gpsStatus}${st.sharePosition ? tr(' · wird geteilt') : ''}', [3], key: 'gps'),
-      _Cat(Icons.cell_tower, tr('LR-Funk 70 cm'), st.lrBeaconMin > 0 ? tr('Bake alle {0} min', [st.lrBeaconMin]) : tr('Bake aus'), [4], key: 'lr'),
+      _Cat(Icons.cell_tower, tr('LR-Funk 70 cm'), st.lrBeaconMin > 0 ? tr('Bake alle {0} min', [st.lrBeaconMin]) : tr('Bake aus'), [4, 14], key: 'lr'),
       _Cat(Icons.chat_outlined, tr('Chat'), st.sound ? tr('Ton an') : tr('Ton aus'), [5], key: 'chat'),
       _Cat(Icons.map_outlined, tr('Karte und Offline'), tr('{0} · Namen {1}', [st.mapOffline ? 'offline' : 'online', st.mapNames ? 'an' : 'aus']), [10, 6], key: 'map'),
       _Cat(Icons.lan_outlined, tr('Verbindung'), 'Pi ${st.piHost}${st.autoConnect ? tr(' · automatisch') : ''}', [7], key: 'conn'),
@@ -1052,6 +1111,32 @@ class _MapSettingsSection extends StatelessWidget {
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
+          title: Text(tr('Abdeckung aufzeichnen')),
+          subtitle: Text(tr('Merkt sich zu jedem Paket, wie gut es an deiner GPS-Position ankam (nur mit aktueller Ortung).')),
+          value: st.covRec,
+          onChanged: (v) => set(() => st.covRec = v),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Abdeckung auf der Karte zeigen')),
+          value: st.mapCov,
+          onChanged: (v) => set(() => st.mapCov = v),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: Text(tr('Abdeckung löschen ({0} Felder)', [app.coverage.cells.length])),
+            onPressed: app.coverage.cells.isEmpty
+                ? null
+                : () async {
+                    await app.clearCoverage();
+                    set(() {});
+                  },
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
           title: Text(tr('Kompass benutzen')),
           subtitle: Text(Compass.supported
               ? tr('Radar und Peilpfeil drehen mit dem Gerät')
@@ -1414,7 +1499,7 @@ class _UpdateSection extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: LinearProgressIndicator(value: updater.progress, color: rc.hf, backgroundColor: rc.panelHi),
               ),
-            if (Platform.isIOS)
+            if (Plat.isIOS)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
@@ -1456,6 +1541,94 @@ class _UpdateSection extends StatelessWidget {
           ]),
         );
       },
+    );
+  }
+}
+
+class _AprsSection extends StatelessWidget {
+  const _AprsSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final st = app.settings;
+    final rc = context.rc;
+    void set(VoidCallback f) {
+      f();
+      app.changed(save: true);
+    }
+
+    final blk = app.aprsTxBlocker;
+    return Section(
+      title: tr('LoRa-APRS'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+            tr('APRS für Funkamateure auf 433,775 MHz (SF12, 125 kHz). Einschalten unter Funk → ESP32 B → Betriebsart „LoRa-APRS“. Stationen erscheinen auf der Karte und in der Knotenliste, Nachrichten im Chat „APRS“.'),
+            style: TextStyle(color: rc.muted, fontSize: 12)),
+        if (blk != null)
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text(blk, style: TextStyle(color: rc.warn, fontSize: 12))),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: DropdownButtonFormField<int>(
+              value: st.aprsSsid.clamp(0, 15),
+              decoration: InputDecoration(labelText: tr('SSID'), helperText: app.aprsCall.isEmpty ? null : app.aprsCall),
+              items: [for (var i = 0; i <= 15; i++) DropdownMenuItem(value: i, child: Text(i == 0 ? tr('ohne') : '-$i'))],
+              onChanged: (v) => set(() => st.aprsSsid = v ?? 0),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              value: const ['/-', '/>', '/[', '/#', '/&', '/y'].contains(st.aprsSym) ? st.aprsSym : '/-',
+              decoration: InputDecoration(labelText: tr('Symbol')),
+              items: [
+                DropdownMenuItem(value: '/-', child: Text(tr('Haus'))),
+                DropdownMenuItem(value: '/>', child: Text(tr('Auto'))),
+                DropdownMenuItem(value: '/[', child: Text(tr('Fußgänger'))),
+                DropdownMenuItem(value: '/y', child: Text(tr('Yagi/Funkstation'))),
+                DropdownMenuItem(value: '/#', child: Text(tr('Digipeater'))),
+                DropdownMenuItem(value: '/&', child: Text(tr('Gateway'))),
+              ],
+              onChanged: (v) => set(() => st.aprsSym = v ?? '/-'),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        TextFormField(
+          initialValue: st.aprsComment,
+          maxLength: 40,
+          decoration: InputDecoration(labelText: tr('Kommentar in der Bake')),
+          onChanged: (v) => set(() => st.aprsComment = v.replaceAll(RegExp(r'[|~]'), '')),
+        ),
+        DropdownButtonFormField<int>(
+          value: const [0, 10, 20, 30, 60].contains(st.aprsBeaconMin) ? st.aprsBeaconMin : 30,
+          decoration: InputDecoration(labelText: tr('Positionsbake')),
+          items: [
+            DropdownMenuItem(value: 0, child: Text(tr('aus'))),
+            DropdownMenuItem(value: 10, child: Text(tr('alle 10 min'))),
+            DropdownMenuItem(value: 20, child: Text(tr('alle 20 min'))),
+            DropdownMenuItem(value: 30, child: Text(tr('alle 30 min'))),
+            DropdownMenuItem(value: 60, child: Text(tr('jede Stunde'))),
+          ],
+          onChanged: (v) => set(() => st.aprsBeaconMin = v ?? 30),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Digipeater (WIDE1-1)')),
+          subtitle: Text(tr('Pakete mit WIDE1-1 im Pfad einmal weitersenden ({0} bisher).', [app.aprsDigied])),
+          value: st.aprsDigi,
+          onChanged: (v) => set(() => st.aprsDigi = v),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('iGate (ins Internet)')),
+          subtitle: Text(app.igateStatus.isNotEmpty
+              ? '${app.igateStatus} · ${tr('{0} gemeldet', [app.aprsGated])}'
+              : tr('Empfangene Pakete an APRS-IS melden (aprs.fi). Braucht Internet auf diesem Gerät.')),
+          value: st.aprsIgate,
+          onChanged: (v) => set(() => st.aprsIgate = v),
+        ),
+      ]),
     );
   }
 }

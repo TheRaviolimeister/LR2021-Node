@@ -16,7 +16,7 @@ class NodesPage extends StatefulWidget {
 }
 
 class _NodesPageState extends State<NodesPage> {
-  final Set<Net> _nets = {Net.mt, Net.mc, Net.lr};
+  final Set<Net> _nets = Net.values.toSet();
   String _q = '';
   int _sort = 0; // 0 zuletzt gehört, 1 Signal, 2 Name, 3 Entfernung, 4 Hops
   bool _favOnly = false;

@@ -4,14 +4,16 @@ import 'dart:typed_data';
 import '../core/modem.dart';
 import '../mesh/meshtastic.dart';
 import '../i18n.dart';
+import '../core/plat.dart';
 
-enum RadioMode { meshtastic, meshcore, lrfunk, manual }
+enum RadioMode { meshtastic, meshcore, lrfunk, manual, aprs }
 
 String radioModeName(RadioMode m) => switch (m) {
       RadioMode.meshtastic => tr('Meshtastic'),
       RadioMode.meshcore => tr('MeshCore (mithören)'),
       RadioMode.lrfunk => tr('LR-Funk (eigener Kanal)'),
       RadioMode.manual => tr('Manuell'),
+      RadioMode.aprs => tr('LoRa-APRS (Funkamateure)'),
     };
 
 RadioMode _modeFrom(Object? s, RadioMode def) {
@@ -102,6 +104,18 @@ class Settings {
   List<String> quickMsgs = [tr('OK 👍'), tr('Verstanden'), tr('Bin unterwegs'), tr('Wo bist du?'), tr('Brauche Hilfe'), tr('Ende, 73')];
   double? mapLat, mapLon, mapZoom;
   bool mapNames = true; // Knotennamen auf der Karte
+  bool covRec = true; // Abdeckungskarte aufzeichnen
+  bool mtBridge = false; // Meshtastic-Brücke 868 ↔ 433 auf der Node
+  bool mtApi = true; // Meshtastic-Apps dürfen sich mit der Node verbinden (TCP 4403)
+  bool nodeWebApp = false; // Node liefert die App als Webseite aus (http://NODE/app/)
+  int voiceCodec = 2; // Sprachnachrichten: -1 = AAC, sonst Codec2-Betriebsart (2 = 1600 bit/s)
+  int aprsSsid = 0; // APRS: SSID zum Rufzeichen (0 = ohne)
+  int aprsBeaconMin = 30; // APRS-Positionsbake (0 = aus)
+  String aprsSym = '/-'; // APRS-Symbol (Tabelle + Zeichen), Standard Haus
+  String aprsComment = 'RavCom';
+  bool aprsDigi = false; // Digipeater (WIDE1-1)
+  bool aprsIgate = false; // empfangene Pakete ins Internet (APRS-IS)
+  bool mapCov = true; // Abdeckung auf der Karte zeigen
   bool autoFreqCorr = true; // Frequenzkorrektur aus empfangenen Paketen nachführen
   bool compass = true; // Radar/Karte nach Gerät ausrichten (wenn Kompass vorhanden)
   String pkiPrivate = ''; // eigener privater Schlüssel (Base64) für Meshtastic-Direktnachrichten
@@ -136,6 +150,7 @@ class Settings {
         'modeB': modeB.name,
         'lr': loraToJson(lrCfg),
         'lrMig': 1,
+        'posMig': 1,
         'manA': loraToJson(manualA),
         'manB': loraToJson(manualB),
         'lrAck': lrAutoAck,
@@ -173,6 +188,18 @@ class Settings {
         'mapLon': mapLon,
         'mapZoom': mapZoom,
         'mapNames': mapNames,
+        'covRec': covRec,
+        'mtBridge': mtBridge,
+        'mtApi': mtApi,
+        'nodeWebApp': nodeWebApp,
+        'voiceCodec': voiceCodec,
+        'aprsSsid': aprsSsid,
+        'aprsBcn': aprsBeaconMin,
+        'aprsSym': aprsSym,
+        'aprsCmt': aprsComment,
+        'aprsDigi': aprsDigi,
+        'aprsIgate': aprsIgate,
+        'mapCov': mapCov,
         'autoCorr': autoFreqCorr,
         'compass': compass,
         'pkiPriv': pkiPrivate,
@@ -207,6 +234,12 @@ class Settings {
     lat = _d(j['lat']);
     lon = _d(j['lon']);
     alt = j['alt'] as int?;
+    // einmalig (1.9.1): am PC stammte die eigene Position oft aus der groben Windows-Ortung (IP-basiert, km daneben)
+    if (j['posMig'] != 1 && (Plat.isWindows || Plat.isLinux || Plat.isMacOS)) {
+      lat = null;
+      lon = null;
+      alt = null;
+    }
     piHost = j['pi'] as String? ?? piHost;
     modeA = _modeFrom(j['modeA'], modeA);
     modeB = _modeFrom(j['modeB'], modeB);
@@ -253,6 +286,19 @@ class Settings {
     mapLon = _d(j['mapLon']);
     mapZoom = _d(j['mapZoom']);
     mapNames = j['mapNames'] as bool? ?? true;
+    covRec = j['covRec'] as bool? ?? true;
+    mtBridge = j['mtBridge'] as bool? ?? false;
+    mtApi = j['mtApi'] as bool? ?? true;
+    nodeWebApp = j['nodeWebApp'] as bool? ?? false;
+    voiceCodec = j['voiceCodec'] as int? ?? 2;
+    aprsSsid = j['aprsSsid'] as int? ?? 0;
+    aprsBeaconMin = j['aprsBcn'] as int? ?? 30;
+    aprsSym = j['aprsSym'] as String? ?? '/-';
+    if (aprsSym.length != 2) aprsSym = '/-';
+    aprsComment = j['aprsCmt'] as String? ?? 'RavCom';
+    aprsDigi = j['aprsDigi'] as bool? ?? false;
+    aprsIgate = j['aprsIgate'] as bool? ?? false;
+    mapCov = j['mapCov'] as bool? ?? true;
     autoFreqCorr = j['autoCorr'] as bool? ?? true;
     compass = j['compass'] as bool? ?? true;
     pkiPrivate = j['pkiPriv'] as String? ?? '';
@@ -274,9 +320,9 @@ class Settings {
 }
 
 /// Netz, über das ein Knoten gehört wurde.
-enum Net { mt, mc, lr }
+enum Net { mt, mc, lr, aprs }
 
-String netName(Net n) => switch (n) { Net.mt => tr('Meshtastic'), Net.mc => 'MeshCore', Net.lr => 'LR-Funk' };
+String netName(Net n) => switch (n) { Net.mt => tr('Meshtastic'), Net.mc => 'MeshCore', Net.lr => 'LR-Funk', Net.aprs => 'APRS' };
 
 class Node {
   final String key;

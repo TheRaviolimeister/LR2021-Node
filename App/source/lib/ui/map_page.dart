@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../geo/compass.dart';
+import '../core/plat.dart';
 import '../geo/coords.dart';
 import '../geo/tiles.dart';
 import '../state/app.dart';
@@ -228,12 +229,20 @@ class _MapViewState extends State<_MapView> {
                     ),
                 ]),
                 const SizedBox(height: 8),
-                SwitchListTile(
+                if (!Plat.web)
+                  SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(tr('Offline')),
                   subtitle: Text(tr('Nur gespeicherte Kacheln, kein Internet. Fehlende Kacheln werden aus gröberen vergrößert.')),
                   value: st.mapOffline,
                   onChanged: (v) => set(() => st.mapOffline = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tr('Abdeckung anzeigen')),
+                  subtitle: Text(tr('Empfang an den Orten, an denen du warst ({0} Felder, Farbe = SNR)', [app.coverage.cells.length])),
+                  value: st.mapCov,
+                  onChanged: (v) => set(() => st.mapCov = v),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -531,12 +540,36 @@ class _MapViewState extends State<_MapView> {
       if (_measurePts.length > 1) Polyline(points: _measurePts, color: rc.crit, strokeWidth: 3),
     ];
 
+    // Abdeckung: nur die sichtbaren Felder (bei sehr vielen erst beim Hineinzoomen)
+    final cov = <CircleMarker>[];
+    var covHidden = false;
+    if (st.mapCov && app.coverage.cells.isNotEmpty) {
+      LatLngBounds? vb;
+      try {
+        vb = _mc.camera.visibleBounds;
+      } catch (_) {}
+      for (final c in app.coverage.cells.values) {
+        if (vb != null && !vb.contains(LatLng(c.lat, c.lon))) continue;
+        if (cov.length >= 5000) {
+          covHidden = true;
+          cov.clear();
+          break;
+        }
+        cov.add(CircleMarker(
+          point: LatLng(c.lat, c.lon),
+          radius: 55,
+          useRadiusInMeter: true,
+          color: covColor(c.snr).withValues(alpha: 0.5),
+        ));
+      }
+    }
+
     final wide = size.width >= 700;
     TileLayer tiles(MapLayerDef l) => TileLayer(
           key: ValueKey('${l.id}-${st.mapOffline}'),
           urlTemplate: l.url,
           userAgentPackageName: 'de.lr2021.lr2021_app',
-          tileProvider: CachedTileProvider(l),
+          tileProvider: Plat.web ? NetworkTileProvider() : CachedTileProvider(l),
           maxNativeZoom: l.maxZoom,
           keepBuffer: 3,
           panBuffer: 1,
@@ -565,7 +598,7 @@ class _MapViewState extends State<_MapView> {
             _measure = !_measure;
             _measurePts.clear();
           }), active: _measure),
-      _MapButton(Icons.download_for_offline_outlined, tr('Gebiet offline speichern'), _dl == null ? _downloadArea : null),
+      if (!Plat.web) _MapButton(Icons.download_for_offline_outlined, tr('Gebiet offline speichern'), _dl == null ? _downloadArea : null),
       _MapButton(Icons.add_location_alt_outlined, tr('Punkt in der Mitte'), () => _pointSheet(_center, title: tr('Kartenmitte'))),
     ];
 
@@ -592,6 +625,7 @@ class _MapViewState extends State<_MapView> {
         children: [
           tiles(layer),
           for (final o in layer.overlays) tiles(o),
+          if (cov.isNotEmpty) CircleLayer(circles: cov),
           PolylineLayer(polylines: lines),
           MarkerLayer(markers: markers, rotate: true),
         ],
@@ -685,6 +719,27 @@ class _MapViewState extends State<_MapView> {
                 ),
               ]),
             ),
+          ),
+        ),
+      // Legende der Abdeckung
+      if (st.mapCov && app.coverage.cells.isNotEmpty && app.navPoint == null)
+        Positioned(
+          left: 10,
+          bottom: 44,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(color: rc.panel.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(8), border: Border.all(color: rc.line)),
+            child: covHidden
+                ? Text(tr('Abdeckung: näher heranzoomen'), style: TextStyle(fontSize: 11, color: rc.muted))
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(tr('SNR'), style: TextStyle(fontSize: 11, color: rc.muted)),
+                    for (final v in const [5.0, 0.0, -5.0, -10.0, -15.0]) ...[
+                      const SizedBox(width: 6),
+                      Container(width: 10, height: 10, decoration: BoxDecoration(color: covColor(v), shape: BoxShape.circle)),
+                      const SizedBox(width: 2),
+                      Text(v <= -15 ? '<−10' : (v >= 5 ? '≥5' : v.toStringAsFixed(0).replaceAll('-', '−')), style: const TextStyle(fontSize: 11)),
+                    ],
+                  ]),
           ),
         ),
       // Ziel der Kompass-Navigation (antippen = Radar)
@@ -825,4 +880,13 @@ class CoordBlock extends StatelessWidget {
         KV(tr('Grad'), '${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}'),
         KV('GMS', toDms(lat, lon)),
       ]);
+}
+
+/// Farbe eines Abdeckungsfeldes nach dem mittleren SNR.
+Color covColor(double snr) {
+  if (snr >= 5) return const Color(0xFF2E9E44);
+  if (snr >= 0) return const Color(0xFF8BC34A);
+  if (snr >= -5) return const Color(0xFFFFC107);
+  if (snr >= -10) return const Color(0xFFFF7A1A);
+  return const Color(0xFFE53935);
 }

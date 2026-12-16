@@ -40,3 +40,4 @@ hardware/carrier/.gnd_links.json
 hardware/carrier/~*.lck
 hardware/carrier/*-backups/
 hardware/carrier/fp-info-cache
+Node/source/opt/lr2021/webapp/

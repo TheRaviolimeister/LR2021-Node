@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-
+import 'netsock.dart';
 import 'node_serial.dart';
 import '../i18n.dart';
 
@@ -25,17 +24,12 @@ class NodeBox {
 
   /// Über das Netz (WLAN-Hotspot, USB-Netz): TCP-Port 2024 der Node.
   static Future<NodeBox> overTcp(String host, {int port = 2024}) async {
-    final s = await Socket.connect(host, port, timeout: const Duration(seconds: 5));
-    final lines = s.cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter());
+    final s = await netConnect(host, port);
+    final lines = s.input.cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter());
     return NodeBox._((l) async {
       s.add(utf8.encode('$l\n'));
       await s.flush();
-    }, lines, () async {
-      try {
-        await s.close();
-      } catch (_) {}
-      s.destroy();
-    }, '$host:$port');
+    }, lines, s.close, '$host:$port');
   }
 
   /// Über Node-Kabel oder Bluetooth: Kanal 4 der Brücke.

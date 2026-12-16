@@ -8,6 +8,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'coords.dart';
+import '../core/plat.dart';
 
 /// Kartenebenen. Jede angesehene Kachel wird auf der Festplatte gespeichert und
 /// funktioniert danach ohne Internet. Größere Gebiete lassen sich vorab laden.
@@ -60,7 +61,7 @@ class TileStore {
   static final TileStore instance = TileStore._();
 
   Directory? _root;
-  final HttpClient _http = HttpClient()
+  late final HttpClient _http = HttpClient() // erst bei Bedarf (im Browser gibt es keinen HttpClient)
     ..userAgent = _userAgent
     ..maxConnectionsPerHost = 6
     ..connectionTimeout = const Duration(seconds: 8);
@@ -69,7 +70,7 @@ class TileStore {
   Future<Directory> root() async {
     if (_root != null) return _root!;
     final base = await getApplicationSupportDirectory();
-    final d = Directory('${base.path}${Platform.pathSeparator}tiles');
+    final d = Directory('${base.path}${Plat.sep}tiles');
     await d.create(recursive: true);
     _root = d;
     return d;
@@ -80,7 +81,7 @@ class TileStore {
 
   Future<File> _file(MapLayerDef l, int z, int x, int y) async {
     final r = await root();
-    final s = Platform.pathSeparator;
+    final s = Plat.sep;
     return File('${r.path}$s${_storeId(l)}$s$z$s$x$s$y.tile');
   }
 

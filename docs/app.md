@@ -41,6 +41,10 @@ connects to the node over Wi-Fi (“Network (Pi)”); USB connections are not av
 | **Bluetooth (node)** | Android: pair the node once (“LR2021-xxxx”, no PIN), then everything – both modems, GPS, mailbox – runs over one Bluetooth connection; the phone's Wi-Fi and mobile data stay free |
 | **Demo** | simulated modem for trying things out |
 
+**Web app:** the node can also serve this app as a web page (Settings → Connection → “Web app on the node”, or
+in the node's web interface). Open `http://10.42.0.1/app/` in any browser – it connects to both modems, GPS and
+mailbox through the node. Not in the web app: offline maps, serial/Bluetooth connections, Codec2.
+
 ## First steps
 
 **Settings → Guide** walks through the first setup – connect, name, mode (Meshtastic / MeshCore / LR radio),
@@ -58,7 +62,8 @@ reminds you while the default password is still active.
 - **LR radio 70 cm:** own plain-text channel with callsign (default 433.650 MHz, 125 kHz, SF9 – away from
   the licence-free devices on 433.92 MHz and from LoRa APRS), automatic acknowledgement, **photos (camera
   or gallery), voice messages and files** up to 1 MB. Pictures in three sizes (480 / 800 / 1280 px) or
-  the original, the dialog shows the airtime; voice messages AAC, up to 2 minutes (about 3 KB/s);
+  the original, the dialog shows the airtime; voice messages up to 2 minutes with **Codec2** (the amateur radio speech codec, 1600 bit/s = 200 bytes per
+  second; 3200/1200/700 bit/s or AAC selectable under Settings → Chat);
   missing parts are requested selectively. A file is announced three times before it is sent and goes
   out with the highest permitted power; other nodes hold back their own transmissions meanwhile. The
   sender resends missing parts until every receiver reports the file complete, and before every part
@@ -73,10 +78,18 @@ reminds you while the default password is still active.
   “Find the quietest frequency”** lets the node measure for 1–60 minutes how busy each channel is (70 cm
   amateur band or the licence-free range); one of the quietest – or an own frequency – becomes the LR
   radio frequency.
+- **Meshtastic on the node:** connected through the node, the node itself relays, answers requests and sends
+  node info, position and telemetry – also when the phone is gone. Optional **band bridge 868 ↔ 433 MHz**
+  (Settings → Meshtastic) joins both meshes. The official Meshtastic app or CLI can connect to the node at the
+  same time (TCP 4403).
+- **LoRa-APRS** (licensed amateurs, module B, 433.775 MHz): position beacon, stations on the map and in the node
+  list, messages with acknowledgement, optional digipeater and iGate (Settings → LR radio → LoRa-APRS).
 - **Nodes:** every station heard (Meshtastic, MeshCore, LR radio) with signal, hops, device, battery,
   position, distance; request node info, position and telemetry, trace route, favourites, ignore.
 - **Map:** topo, satellite, hybrid (aerial imagery with street names), street; save areas for offline
-  use, waypoints, measuring, MGRS/locator; the map can rotate with the device.
+  use, waypoints, measuring, MGRS/locator; the map can rotate with the device. **Coverage map:** every
+  received packet is recorded with your position and signal quality (green = good, red = weak); can be
+  switched off and cleared under Settings → Map.
 - **Radar and navigation:** situation display without internet that rotates with the compass;
   “Navigate” to a node or waypoint – an arrow shows direction and distance.
 - **Radio:** mode per modem (Meshtastic, MeshCore listen-only, LR radio, manual), LoRa settings, power,

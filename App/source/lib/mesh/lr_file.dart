@@ -260,6 +260,7 @@ String mimeFor(String name) {
     'mp3' => 'audio/mpeg',
     'ogg' || 'opus' => 'audio/ogg',
     'wav' => 'audio/wav',
+    'c2' => 'audio/codec2',
     'mp4' || 'm4v' => 'video/mp4',
     'mov' => 'video/quicktime',
     '3gp' => 'video/3gpp',

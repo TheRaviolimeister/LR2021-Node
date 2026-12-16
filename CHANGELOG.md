@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.10.0
+
+- **The node works on its own:** with Meshtastic it now relays packets, answers requests (node info, position,
+  telemetry), acknowledges direct messages and sends its own node info, position and telemetry – also while no app
+  is connected. The app hands this over to the node automatically and keeps the same node key.
+- **Meshtastic apps on the node:** the official Meshtastic app and the Meshtastic CLI can connect to the node over
+  Wi-Fi/USB (TCP port 4403). The RavCom app keeps working at the same time; messages sent from a Meshtastic app also
+  appear in the RavCom chat. Can be switched off (Settings → Meshtastic).
+- **Band bridge 868 ↔ 433 MHz** (Settings → Meshtastic, off by default): the node passes Meshtastic packets between
+  both bands, so two meshes become one. Not in amateur radio mode.
+- **LoRa-APRS** (433.775 MHz, licensed radio amateurs): new operating mode for module B with position beacons,
+  APRS stations on the map and in the node list, APRS messages with acknowledgement, optional digipeater and
+  internet gateway (iGate). Settings → LR radio → LoRa-APRS.
+- **Coverage map:** every received packet is stored with your position and signal quality; the map shows where
+  reception was good (green) or weak (red). Can be switched off and cleared (Settings → Map).
+- **Web app:** the node can serve the RavCom app as a web page – open http://NODE/app/ in any browser, nothing to
+  install. Switch it on in the app (Settings → Connection) or in the node's web interface.
+- **Codec2 voice messages:** voice messages over LR radio now use Codec2, the speech codec of amateur radio
+  (1600 bit/s by default; 3200, 1200 and 700 bit/s selectable). Two minutes of speech are about 24 KB instead of
+  360 KB, so they arrive much faster. AAC can still be chosen (Settings → Chat). Not available in the web app.
+- On the PC the map no longer shows a rough location from the internet as your own position; "automatic" now uses
+  the node's GPS only.
+- Node software lr2021d 1.5.0.
+
 ## 1.9.0
 
 - **Licence:** from this version on RavCom is free for **noncommercial** use – build it, change it and reuse parts

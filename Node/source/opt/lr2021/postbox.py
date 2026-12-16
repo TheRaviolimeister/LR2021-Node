@@ -27,6 +27,7 @@ import threading
 import time
 
 from lrmodem import LrModem, ModemError, build_frame
+from meshnode import MeshNode
 
 log = logging.getLogger("lr2021d.postfach")
 
@@ -53,6 +54,7 @@ SETTINGS_DEFAULT = {
     "radio": {},               # Rolle -> zuletzt von der App eingestellte LoRa-Werte (nach ESP-Neustart wieder setzen)
     "keep_days": 0,            # Nachrichten und Dateien so viele Tage aufbewahren (0 = unbegrenzt)
     "app": {},                 # Einstellungen der App, die zu dieser Node gehören (Korrektur, Betriebsarten, Namen …)
+    "mesh": {},                # Meshtastic auf der Node (meshnode.py): Kanäle, Namen, Schlüssel, Weiterleiten …
 }
 
 
@@ -400,6 +402,7 @@ class Mailbox:
             m.on_boot = (lambda ev, r=role: threading.Thread(target=self._on_boot, args=(r,), daemon=True).start())
             self.modems[role] = m
         self._load_jobs()
+        self.mesh = MeshNode(self)
 
     # ---------------------------------------------------------------- Start
     def start(self, port=CONTROL_PORT):
@@ -409,6 +412,7 @@ class Mailbox:
         threading.Thread(target=self._serve_tcp, args=(port,), daemon=True).start()
         threading.Thread(target=self._housekeeping, daemon=True).start()
         threading.Thread(target=self._rx_guard, daemon=True).start()
+        threading.Thread(target=self._mesh_loop, daemon=True).start()
         log.info("Postfach bereit (%d gespeicherte Pakete, Steuerkanal TCP %d)", self.rx_lines, port)
 
     def status(self):
@@ -416,7 +420,8 @@ class Mailbox:
             return {"pakete": self.rx_lines, "letzte_id": self.last_id,
                     "auftraege": [j.public() for j in self.jobs if j.finished_at is None],
                     "lr_modul": self.settings.get("lr_role"), "rufzeichen": self.settings.get("callsign"),
-                    "app_verbunden": len(self.clients), "suche": bool(self.scanning)}
+                    "app_verbunden": len(self.clients), "suche": bool(self.scanning),
+                    "meshtastic": self.mesh.status()}
 
     # ---------------------------------------------------------------- Speicher
     def _scan(self, path):
@@ -446,11 +451,21 @@ class Mailbox:
             json.dump(obj, f, ensure_ascii=False)
         os.replace(tmp, os.path.join(self.dir, name))
 
+    def _gps_pos(self):
+        """Aktuelle GPS-Position der Node (höchstens 2 min alt) oder None."""
+        fix = getattr(getattr(self.hub, "gps", None), "fix", None) or {}
+        if fix.get("valid") and "lat" in fix and time.time() - fix.get("time", 0) < 120:
+            return fix["lat"], fix["lon"]
+        return None
+
     def _store(self, role, ev):
         with self.lock:
             self.last_id += 1
             item = {"id": self.last_id, "t": round(time.time(), 3), "role": role, "rssi": ev["rssi"],
                     "snr": ev["snr"], "fe": ev["freq_error"], "crc": ev["crc_error"], "d": ev["data"].hex()}
+            pos = self._gps_pos()
+            if pos:                    # für die Abdeckungskarte der App
+                item["lat"], item["lon"] = round(pos[0], 6), round(pos[1], 6)
             with open(self.rx_path, "a") as f:
                 f.write(json.dumps(item, separators=(",", ":")) + "\n")
             self.rx_lines += 1
@@ -578,6 +593,13 @@ class Mailbox:
                         merged = dict(self.settings.get(k) or {})
                         merged.update(new[k])
                         self.settings[k] = merged
+                    elif k == "mesh" and isinstance(new[k], dict):
+                        # der Meshtastic-Schlüssel gehört der Node: ein vorhandener wird nicht ersetzt
+                        merged = dict(new[k])
+                        old = (self.settings.get(k) or {}).get("priv")
+                        if old:
+                            merged["priv"] = old
+                        self.settings[k] = merged
                     elif k in ("radio", "loud_dbm") and isinstance(new[k], dict):
                         # je Modul: Werte eines gerade nicht verbundenen Moduls behalten
                         merged = dict(self.settings.get(k) or {})
@@ -598,8 +620,29 @@ class Mailbox:
                 self._store(role, ev)
                 if not ev["crc_error"] and role == self.settings.get("lr_role"):
                     self._on_lr(role, ev)
+                elif not ev["crc_error"]:
+                    self.mesh.on_rx(role, ev)
             except Exception:
                 log.exception("Postfach: Paket von %s", role)
+
+    def _mesh_loop(self):
+        while True:
+            time.sleep(10)
+            try:
+                self.mesh.tick()
+            except Exception:
+                log.exception("Postfach: Meshtastic")
+
+    def queue_tx(self, role, pkt, delay=0.0):
+        """Paket (z. B. Meshtastic) über die Warteschlange des Moduls senden, auf Wunsch verzögert."""
+        if role not in self.resp:
+            return
+        if delay:
+            t = threading.Timer(delay, lambda: self.resp[role].put(pkt))
+            t.daemon = True
+            t.start()
+        else:
+            self.resp[role].put(pkt)
 
     def _on_boot(self, role):
         """ESP32 neu gestartet: die zuletzt von der App gesetzten Funkwerte wieder einstellen."""
@@ -1261,7 +1304,7 @@ class Mailbox:
     def handle(self, req):
         op = req.get("op")
         if op == "hello":
-            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app", "security"], "head": self.last_id,
+            return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app", "security", "mesh"], "head": self.last_id,
                     "own_head": self.own_last, "node": self.node_id,
                     "settings": self.settings, "jobs": [j.public() for j in self.jobs],
                     "scan": self.scan_result, "status": self.status(),

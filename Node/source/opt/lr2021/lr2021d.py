@@ -37,8 +37,9 @@ sys.path.insert(0, HERE)
 from lrmodem import build_frame, parse_frame, open_port, LrModem, load_firmware, OTA_MIN_VERSION  # noqa: E402
 from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
+import webapp  # noqa: E402
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 CONF_PATH = "/etc/lr2021/node.json"
 STATE_DIR = "/var/lib/lr2021"
 INSTALL_DIR = "/opt/lr2021"
@@ -859,6 +860,27 @@ class Web(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path == "/app" or path.startswith("/app/") or path.startswith("/ws/"):
+            if not self.app.webapp_on():
+                body = "Die Web-App ist ausgeschaltet (App: Einstellungen → Node, oder hier im Verwaltungsbereich).".encode()
+                self.send_response(404)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if path.startswith("/ws/"):
+                try:
+                    return webapp.ws_bridge(self, int(path[4:]))
+                except ValueError:
+                    return self._json({"fehler": "Port"}, 400)
+            if path == "/app":
+                self.send_response(301)
+                self.send_header("Location", "/app/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            return webapp.serve_static(self, path)
         if path in ("/", "/index.html"):
             path = "/index.html"
         f = os.path.join(HERE, "www", os.path.basename(path))
@@ -903,6 +925,9 @@ class Web(http.server.BaseHTTPRequestHandler):
             if path == "/api/update":
                 data = self._body()
                 return self._json(self.app.apply_update(data))
+            if path == "/api/webapp":
+                d = json.loads(self._body(4096))
+                return self._json(self.app.set_webapp(bool(d.get("an"))))
             if path == "/api/reboot":
                 self._json({"ok": True, "meldung": "Neustart …"})
                 threading.Timer(1.0, lambda: sh("systemctl", "reboot")).start()
@@ -1082,9 +1107,23 @@ class App:
             "usb": {"adresse": self.cfg["usb_ip"]},
             "bluetooth": self.bt.state,
             "postfach": self.box.status() if self.box else None,
+            "meshtastic_api": self.api.status() if getattr(self, "api", None) else None,
+            "web_app": {"an": self.webapp_on(), "installiert": webapp.installed(), "pfad": "/app/"},
             "adressen": ip_addresses(),
             "letzte_aktion": self.last_action,
         }
+
+    # ---- Web-App (/app/, Einstellung „nodeWebApp“ der App, Standard aus)
+    def webapp_on(self):
+        return bool(self.box and (self.box.settings.get("app") or {}).get("nodeWebApp")) and webapp.installed()
+
+    def set_webapp(self, on):
+        if not self.box:
+            return {"ok": False, "meldung": "Postfach läuft nicht"}
+        if on and not webapp.installed():
+            return {"ok": False, "meldung": "Web-App ist auf dieser Node nicht installiert"}
+        self.box.update_settings({"app": {"nodeWebApp": on}})
+        return {"ok": True, "an": self.webapp_on(), "meldung": "Web-App " + ("an: http://<Node>/app/" if on else "aus")}
 
     # ---- WLAN
     # Der Hotspot läuft NICHT über NetworkManager: NM bietet im AP-Modus immer zusätzlich WPA-PSK-SHA256 an,
@@ -1320,6 +1359,12 @@ class App:
             self.box.node_id = self.nid
             self.box.node = self
             self.box.start(self.cfg["tcp_port_box"])
+            try:
+                from meshapi import MeshApi
+                self.api = MeshApi(self.box)
+                self.api.start()
+            except Exception:
+                log.exception("Meshtastic-Schnittstelle (TCP 4403) nicht gestartet")
         except Exception:
             log.exception("Postfach startet nicht")
         if self.cfg["bluetooth"]:

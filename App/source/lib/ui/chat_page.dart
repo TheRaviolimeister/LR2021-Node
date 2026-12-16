@@ -21,6 +21,8 @@ import '../state/app_state.dart';
 import '../state/models.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../core/plat.dart';
+import '../core/voice.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
@@ -64,6 +66,7 @@ Color netColor(BuildContext c, Net n) => switch (n) {
       Net.mt => c.rc.hf,
       Net.lr => c.rc.lf,
       Net.mc => c.rc.warn,
+      Net.aprs => const Color(0xFF8E6CEF),
     };
 
 class _ChatList extends StatelessWidget {
@@ -90,7 +93,7 @@ class _ChatList extends StatelessWidget {
           child: ListTile(
             onTap: () => onOpen(c.id),
             leading: NodeBadge(
-              isDm ? (app.nodes[c.id.substring(3)]?.badge ?? '?') : (c.net == Net.lr ? '70' : '#'),
+              isDm ? (app.nodes[c.id.substring(3)]?.badge ?? '?') : (c.net == Net.lr ? '70' : (c.net == Net.aprs ? 'A' : '#')),
               col,
               size: 40,
             ),
@@ -147,7 +150,7 @@ class _ThreadState extends State<_Thread> {
 
   /// Büroklammer: kleines Menü mit Kamera, Galerie, Sprachaufnahme und Datei.
   Future<void> _attach() async {
-    final mobile = Platform.isAndroid || Platform.isIOS;
+    final mobile = Plat.isAndroid || Plat.isIOS;
     final lr = widget.chat == 'lr'; // Dateien nur über LR-Funk
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -207,11 +210,17 @@ class _ThreadState extends State<_Thread> {
           final path = await showDialog<String>(context: context, barrierDismissible: false, builder: (_) => const _RecordDialog());
           if (path == null) return;
           final f = File(path);
-          final data = await f.readAsBytes();
+          var data = await f.readAsBytes();
           try {
             await f.delete();
           } catch (_) {}
-          await _sendData(data, _stampName('Sprachnachricht', 'm4a', null));
+          var ext = 'm4a';
+          if (path.endsWith('.wav')) {
+            // Codec2: 1600 bit/s statt AAC 24 kbit/s – passt viel besser über LoRa
+            data = Voice.encodeWav(data, app.settings.voiceCodec);
+            ext = 'c2';
+          }
+          await _sendData(data, _stampName('Sprachnachricht', ext, null));
         case 'file':
           await _pickFile(FileType.any);
       }
@@ -381,9 +390,9 @@ class _ThreadState extends State<_Thread> {
     String? local;
     try {
       final dir = await getApplicationDocumentsDirectory();
-      final d = Directory('${dir.path}${Platform.pathSeparator}LR2021${Platform.pathSeparator}sent');
+      final d = Directory('${dir.path}${Plat.sep}LR2021${Plat.sep}sent');
       await d.create(recursive: true);
-      final file = File('${d.path}${Platform.pathSeparator}${DateTime.now().millisecondsSinceEpoch}_$name');
+      final file = File('${d.path}${Plat.sep}${DateTime.now().millisecondsSinceEpoch}_$name');
       await file.writeAsBytes(data);
       local = file.path;
     } catch (_) {}
@@ -751,6 +760,7 @@ class _RecordDialogState extends State<_RecordDialog> {
   String? _error;
   int _secs = 0;
   double _level = 0;
+  bool _c2 = false; // Aufnahme als WAV, danach Codec2
   StreamSubscription<Amplitude>? _amp;
 
   @override
@@ -765,14 +775,17 @@ class _RecordDialogState extends State<_RecordDialog> {
         setState(() => _error = tr('Kein Zugriff auf das Mikrofon. Bitte in den Einstellungen des Geräts erlauben.'));
         return;
       }
-      if (!await _rec.isEncoderSupported(AudioEncoder.aacLc)) {
+      _c2 = app.settings.voiceCodec >= 0 && Voice.codec2 && await _rec.isEncoderSupported(AudioEncoder.wav);
+      if (!_c2 && !await _rec.isEncoderSupported(AudioEncoder.aacLc)) {
         setState(() => _error = tr('Sprachaufnahme wird auf diesem Gerät nicht unterstützt.'));
         return;
       }
       final dir = await getTemporaryDirectory();
-      final path = '${dir.path}${Platform.pathSeparator}lr2021_rec_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      final path = '${dir.path}${Plat.sep}lr2021_rec_${DateTime.now().millisecondsSinceEpoch}.${_c2 ? 'wav' : 'm4a'}';
       await _rec.start(
-          const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 24000, sampleRate: 16000, numChannels: 1, noiseSuppress: true),
+          _c2
+              ? const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1, noiseSuppress: true)
+              : const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 24000, sampleRate: 16000, numChannels: 1, noiseSuppress: true),
           path: path);
       _path = path;
       _amp = _rec.onAmplitudeChanged(const Duration(milliseconds: 150)).listen((a) {
@@ -836,7 +849,11 @@ class _RecordDialogState extends State<_RecordDialog> {
           const SizedBox(height: 10),
           LinearProgressIndicator(value: _level, color: rc.lf, backgroundColor: rc.line),
           const SizedBox(height: 8),
-          Text(tr('ca. {0} KB', [(_secs * 3.1).toStringAsFixed(0)]), style: TextStyle(fontSize: 12, color: rc.muted)),
+          Text(
+              _c2
+                  ? tr('ca. {0} KB (Codec2 {1} bit/s)', [(_secs * Voice.bitrate(app.settings.voiceCodec) / 8192).toStringAsFixed(1), Voice.bitrate(app.settings.voiceCodec)])
+                  : tr('ca. {0} KB', [(_secs * 3.1).toStringAsFixed(0)]),
+              style: TextStyle(fontSize: 12, color: rc.muted)),
         ],
       ]),
       actions: [
@@ -849,6 +866,27 @@ class _RecordDialogState extends State<_RecordDialog> {
       ],
     );
   }
+}
+
+/// Datei öffnen; Codec2-Sprachnachrichten werden vorher in WAV umgewandelt.
+Future<void> _openAttachment(BuildContext context, String path) async {
+  if (path.toLowerCase().endsWith('.c2')) {
+    try {
+      final data = await File(path).readAsBytes();
+      final dir = await getTemporaryDirectory();
+      final name = path.split(Plat.sep).last;
+      final wav = File('${dir.path}${Plat.sep}${name.substring(0, name.length - 3)}.wav');
+      if (!await wav.exists()) {
+        if (!Voice.codec2) throw UnsupportedError(tr('Codec2 ist auf diesem Gerät nicht verfügbar'));
+        await wav.writeAsBytes(Voice.decodeToWav(data));
+      }
+      await OpenFilex.open(wav.path);
+    } catch (e) {
+      if (context.mounted) toast(context, tr('Sprachnachricht lässt sich nicht abspielen: {0}', [e]), error: true);
+    }
+    return;
+  }
+  await OpenFilex.open(path);
 }
 
 /// Bild oder Datei in einer Nachricht.
@@ -884,7 +922,7 @@ class _Attachment extends StatelessWidget {
       );
     } else {
       body = InkWell(
-        onTap: exists ? () => OpenFilex.open(path) : null,
+        onTap: exists ? () => _openAttachment(context, path) : null,
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(
               m.isImage

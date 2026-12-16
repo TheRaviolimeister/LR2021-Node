@@ -1,11 +1,12 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_classic_bluetooth/flutter_classic_bluetooth.dart';
-import 'package:flutter_libserialport/flutter_libserialport.dart';
 import 'package:usb_serial/usb_serial.dart';
 import '../i18n.dart';
+import 'desktop_serial_stub.dart' if (dart.library.ffi) 'desktop_serial.dart';
+import 'netsock.dart';
+import 'plat.dart';
 
 /// Alle Wege zum Modem sprechen dasselbe Byte-Protokoll (COBS-Rahmen).
 abstract class Transport {
@@ -20,8 +21,9 @@ enum TransportKind { node, network, usb, demo, bluetooth }
 /// Verbindungsarten, die auf diesem System möglich sind (iOS hat keinen USB-Seriell-Zugriff,
 /// Bluetooth zur Node gibt es nur auf Android – iOS erlaubt serielles Bluetooth nur für MFi-Zubehör).
 List<TransportKind> get availableTransportKinds {
-  if (Platform.isIOS) return const [TransportKind.network, TransportKind.demo];
-  if (Platform.isAndroid) {
+  if (Plat.web) return const [TransportKind.network, TransportKind.demo];
+  if (Plat.isIOS) return const [TransportKind.network, TransportKind.demo];
+  if (Plat.isAndroid) {
     return const [TransportKind.bluetooth, TransportKind.network, TransportKind.node, TransportKind.usb, TransportKind.demo];
   }
   return const [TransportKind.node, TransportKind.network, TransportKind.usb, TransportKind.demo];
@@ -44,7 +46,7 @@ bool viaNode(TransportKind k) => k == TransportKind.node || k == TransportKind.n
 /// das braucht BLUETOOTH_SCAN). Fragt nach, falls noch nicht erlaubt.
 Future<void>? _btPermRunning;
 Future<void> ensureBtPermissions() async {
-  if (!Platform.isAndroid) return;
+  if (!Plat.isAndroid) return;
   // A und B verbinden gleichzeitig – nur eine Anfrage auf einmal (sonst wirft das Paket „pendingOperation“)
   final running = _btPermRunning;
   if (running != null) return running;
@@ -71,7 +73,7 @@ Future<void> _askBtPermissions() async {
 
 /// Gekoppelte Bluetooth-Geräte; Nodes („LR2021-…“) zuerst.
 Future<List<PortChoice>> listBtNodes() async {
-  if (!Platform.isAndroid) return const [];
+  if (!Plat.isAndroid) return const [];
   await ensureBtPermissions();
   final devs = await FlutterClassicBluetooth().getPairedDevices();
   final out = [
@@ -134,8 +136,8 @@ bool _isConsole(int? vid, int? pid) => vid == 0x10C4 || (vid == 0x1A86 && (pid =
 bool _isEspVid(int? vid, int? pid) => vid == 0x303A || (vid == 0x1A86 && pid == 0x55D3) || vid == 0x10C4;
 
 Future<List<PortChoice>> listUsbPorts() async {
-  if (Platform.isIOS) return const [];
-  if (Platform.isAndroid) {
+  if (Plat.isIOS) return const [];
+  if (Plat.isAndroid) {
     final devs = await UsbSerial.listDevices();
     return devs
         .map((d) => PortChoice(
@@ -147,95 +149,12 @@ Future<List<PortChoice>> listUsbPorts() async {
             ))
         .toList();
   }
-  final out = <PortChoice>[];
-  for (final name in SerialPort.availablePorts) {
-    var label = name;
-    var esp = false;
-    var cp = false;
-    try {
-      final p = SerialPort(name);
-      final desc = p.description;
-      int? vid, pid;
-      try {
-        vid = p.vendorId;
-        pid = p.productId;
-      } catch (_) {}
-      esp = _isEspVid(vid, pid);
-      final d = (desc ?? '').toUpperCase();
-      cp = _isConsole(vid, pid) || d.contains('CP210') || d.contains('CH340');
-      if (desc != null && desc.isNotEmpty) label = '$name  ·  $desc';
-      p.dispose();
-    } catch (_) {}
-    out.add(PortChoice(name, label, looksLikeEsp: esp, cp210x: cp));
-  }
-  out.sort((a, b) => (b.looksLikeEsp ? 1 : 0) - (a.looksLikeEsp ? 1 : 0));
-  return out;
+  return listDesktopPorts();
 }
 
 Future<Transport> openUsb(PortChoice c, {int baud = 115200}) async {
-  if (Platform.isAndroid) return AndroidUsbTransport.open(c.handle as UsbDevice, baud);
-  return DesktopSerialTransport.open(c.id, baud);
-}
-
-// ---------------------------------------------------------------- Windows / Linux
-class DesktopSerialTransport implements Transport {
-  final SerialPort _port;
-  final SerialPortReader _reader;
-  @override
-  final String label;
-  final StreamController<Uint8List> _ctrl = StreamController<Uint8List>.broadcast();
-  StreamSubscription<Uint8List>? _sub;
-
-  DesktopSerialTransport._(this._port, this._reader, this.label) {
-    _sub = _reader.stream.listen(_ctrl.add, onError: _ctrl.addError, onDone: () => _ctrl.close());
-  }
-
-  static Future<DesktopSerialTransport> open(String name, int baud) async {
-    final p = SerialPort(name);
-    if (!p.openReadWrite()) {
-      final e = SerialPort.lastError;
-      p.dispose();
-      throw Exception(tr('{0} lässt sich nicht öffnen{1}. Ist ein anderes Programm (Skript, Arduino) noch verbunden?', [name, e != null ? ': ${e.message}' : '']));
-    }
-    final cfg = SerialPortConfig()
-      ..baudRate = baud
-      ..bits = 8
-      ..stopBits = 1
-      ..parity = SerialPortParity.none
-      ..rts = SerialPortRts.off
-      ..dtr = SerialPortDtr.off
-      ..cts = SerialPortCts.ignore
-      ..dsr = SerialPortDsr.ignore
-      ..xonXoff = SerialPortXonXoff.disabled;
-    p.config = cfg;
-    return DesktopSerialTransport._(p, SerialPortReader(p, timeout: 20), name);
-  }
-
-  @override
-  Stream<Uint8List> get input => _ctrl.stream;
-
-  @override
-  Future<void> write(Uint8List data) async {
-    var off = 0;
-    while (off < data.length) {
-      final n = _port.write(Uint8List.sublistView(data, off), timeout: 500);
-      if (n <= 0) throw Exception(tr('Schreiben auf {0} fehlgeschlagen', [label]));
-      off += n;
-    }
-  }
-
-  @override
-  Future<void> close() async {
-    await _sub?.cancel();
-    try {
-      _reader.close();
-    } catch (_) {}
-    try {
-      _port.close();
-      _port.dispose();
-    } catch (_) {}
-    if (!_ctrl.isClosed) await _ctrl.close();
-  }
+  if (Plat.isAndroid) return AndroidUsbTransport.open(c.handle as UsbDevice, baud);
+  return openDesktopSerial(c.id, baud);
 }
 
 // ---------------------------------------------------------------- Android (USB-OTG)
@@ -286,18 +205,17 @@ class AndroidUsbTransport implements Transport {
 // ---------------------------------------------------------------- Netzwerk (Orange Pi)
 /// Der Pi reicht später jedes Modem als TCP-Port durch (A = 2021, B = 2022).
 class TcpTransport implements Transport {
-  final Socket _s;
+  final NetStream _s;
   @override
   final String label;
   final StreamController<Uint8List> _ctrl = StreamController<Uint8List>.broadcast();
 
   TcpTransport._(this._s, this.label) {
-    _s.listen(_ctrl.add, onError: _ctrl.addError, onDone: () => _ctrl.close());
+    _s.input.listen(_ctrl.add, onError: _ctrl.addError, onDone: () => _ctrl.close());
   }
 
   static Future<TcpTransport> open(String host, int port) async {
-    final s = await Socket.connect(host, port, timeout: const Duration(seconds: 5));
-    s.setOption(SocketOption.tcpNoDelay, true);
+    final s = await netConnect(host, port);
     return TcpTransport._(s, '$host:$port');
   }
 
@@ -311,10 +229,5 @@ class TcpTransport implements Transport {
   }
 
   @override
-  Future<void> close() async {
-    try {
-      await _s.close();
-    } catch (_) {}
-    _s.destroy();
-  }
+  Future<void> close() => _s.close();
 }

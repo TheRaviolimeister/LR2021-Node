@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-
+import '../core/netsock.dart';
 import 'gps.dart';
 import '../i18n.dart';
 
@@ -61,7 +60,7 @@ class NmeaParser {
 
 /// Holt NMEA vom Orange Pi (TCP 2023) und meldet Positionen.
 class NodeGps {
-  Socket? _sock;
+  NetStream? _sock;
   Timer? _retry;
   bool _on = false;
   final NmeaParser parser = NmeaParser();
@@ -80,10 +79,10 @@ class NodeGps {
     if (!_on || _sock != null) return;
     try {
       status = tr('verbinde mit {0} …', [host]);
-      final s = await Socket.connect(host, 2023, timeout: const Duration(seconds: 4));
+      final s = await netConnect(host, 2023, timeout: const Duration(seconds: 4));
       _sock = s;
       status = tr('verbunden, warte auf Fix');
-      s.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen(
+      s.input.cast<List<int>>().transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).listen(
         (line) {
           final f = parser.feed(line);
           if (f != null) {
@@ -111,7 +110,7 @@ class NodeGps {
   void attachLines(Stream<String> lines, void Function(GpsFix f) onFix) {
     _on = true;
     _retry?.cancel();
-    _sock?.destroy();
+    _sock?.close();
     _sock = null;
     _lines?.cancel();
     status = tr('über Node-Kabel, warte auf Daten');
@@ -129,7 +128,7 @@ class NodeGps {
   }
 
   void _lost(String host, void Function(GpsFix f) onFix) {
-    _sock?.destroy();
+    _sock?.close();
     _sock = null;
     if (!_on) return;
     _retry?.cancel();
@@ -139,7 +138,7 @@ class NodeGps {
   void stop() {
     _on = false;
     _retry?.cancel();
-    _sock?.destroy();
+    _sock?.close();
     _sock = null;
     _lines?.cancel();
     _lines = null;

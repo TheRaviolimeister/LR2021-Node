@@ -4,11 +4,11 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 pubspec.lock
-android/
-ios/
-linux/
-windows/
-macos/
-web/
+/android/
+/ios/
+/linux/
+/windows/
+/macos/
+/web/
 *.iml
 .idea/

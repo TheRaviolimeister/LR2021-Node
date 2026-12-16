@@ -63,6 +63,11 @@ td.m{font-family:var(--mono)}
     </table>
     <p class="hint">App: Funk → „Netzwerk (Pi)“, Adresse wie oben. Ports: 2021 = A, 2022 = B, 2023 = GPS, 22 = SSH, 80 = diese Seite.</p>
     <div id="ips" class="hint"></div>
+    <h2 style="margin-top:14px">Web-App</h2>
+    <p class="hint">Die RavCom-App im Browser, ohne Installation: <a id="waLink" href="/app/">/app/</a> (Chat, Knoten, Karte, Funk – über diese Node).</p>
+    <div class="kv"><span>Zustand</span><span id="waNow">–</span></div>
+    <button id="waBtn">Einschalten</button>
+    <div class="msg" id="waMsg"></div>
   </section>
   <section>
     <h2>WLAN-Hotspot</h2>
@@ -148,6 +153,11 @@ async function load() {
     $('cBt').textContent = s.bluetooth;
     $('ips').textContent = 'Adressen: ' + Object.entries(s.adressen).map(([k,v]) => `${k} ${v.join(', ')}`).join(' · ');
     $('wlanNow').textContent = s.wlan.aktiv ? (s.wlan.aktiv === 'LR2021-Hotspot' ? 'Hotspot' : `verbunden mit „${s.wlan.heim_wlan || s.wlan.aktiv}“`) : 'aus';
+    const w = s.web_app || {};
+    $('waNow').textContent = !w.installiert ? 'nicht installiert' : (w.an ? 'an' : 'aus');
+    $('waBtn').textContent = w.an ? 'Ausschalten' : 'Einschalten';
+    $('waBtn').dataset.an = w.an ? '1' : '';
+    $('waBtn').disabled = !w.installiert;
     if (firstLoad) { $('ssid').value = s.wlan.ssid; $('cssid').value = s.wlan.heim_wlan || ''; firstLoad = false; }
   } catch (e) { $('sub').textContent = 'keine Verbindung zur Node'; }
 }
@@ -181,6 +191,7 @@ $('updBtn').onclick = async () => {
   if (!f) { $('updMsg').className = 'msg err'; $('updMsg').textContent = 'Bitte zuerst ein Paket wählen'; return; }
   await post('/api/update', f, $('updMsg'), 'application/octet-stream');
 };
+$('waBtn').onclick = async () => { await post('/api/webapp', JSON.stringify({an: !$('waBtn').dataset.an}), $('waMsg'), 'application/json'); load(); };
 $('rebootBtn').onclick = () => post('/api/reboot', '{}', $('updMsg'), 'application/json');
 $('logBtn').onclick = async () => {
   const r = await fetch('/api/log');

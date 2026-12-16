@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import '../core/plat.dart';
 
 /// Kompass wie im Handy: Gyroskop für schnelle, ruhige Drehung, Magnetfeld (neigungsausgeglichen)
 /// zieht die Richtung langsam auf magnetisch Nord (Komplementärfilter).
@@ -26,7 +26,7 @@ class Compass extends ChangeNotifier {
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool get available => heading != null;
-  static bool get supported => Platform.isAndroid || Platform.isIOS;
+  static bool get supported => Plat.isAndroid || Plat.isIOS;
 
   /// Mitbenutzen (Zähler) – Sensoren laufen nur, solange jemand zuschaut.
   void acquire() {

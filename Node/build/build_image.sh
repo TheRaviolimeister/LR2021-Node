@@ -104,6 +104,8 @@ if [ -s "$FW/lr2021_modem_A.bin" ] && [ -s "$FW/lr2021_modem_B.bin" ]; then
   cp "$FW/lr2021_modem_B.bin" "$MNT/opt/lr2021/firmware/LR2021-Modem-B.bin"
   echo "  ESP32-Firmware beigelegt"
 fi
+# Web-App (Flutter-Web-Build, im Release vom CI gebaut): liegt sie unter source/opt/lr2021/webapp, kommt sie mit
+if [ -f "$MNT/opt/lr2021/webapp/index.html" ]; then echo "  Web-App beigelegt"; else echo "  Web-App fehlt (nur im Release-Paket)"; fi
 # netplan: Armbian-Dateien (systemd-networkd) raus, NetworkManager rein
 mkdir -p "$MNT/root/netplan-armbian"
 find "$MNT/etc/netplan" -maxdepth 1 -name '*.yaml' ! -name '10-lr2021.yaml' -exec mv {} "$MNT/root/netplan-armbian/" \; 2>/dev/null || true
@@ -274,7 +276,7 @@ done
 chk "serial-getty@ttyGS0 enabled" "[ -L $MNT/etc/systemd/system/getty.target.wants/serial-getty@ttyGS0.service ]"
 chk "networkd-wait-online aus" "! chroot $MNT systemctl is-enabled systemd-networkd-wait-online"
 chk "aw859a-wifi aktiv" "[ \"\$(chroot $MNT systemctl is-enabled aw859a-wifi 2>/dev/null)\" = enabled ] || ! [ -e $MNT/lib/systemd/system/aw859a-wifi.service ]"
-chk "py_compile (Debian-Python im Image)" "chroot $MNT python3 -m py_compile /opt/lr2021/lr2021d.py /opt/lr2021/lrmodem.py /opt/lr2021/serialbridge.py /opt/lr2021/postbox.py"
+chk "py_compile (Debian-Python im Image)" "chroot $MNT python3 -m py_compile /opt/lr2021/lr2021d.py /opt/lr2021/lrmodem.py /opt/lr2021/serialbridge.py /opt/lr2021/postbox.py /opt/lr2021/meshnode.py /opt/lr2021/meshapi.py /opt/lr2021/webapp.py"
 find "$MNT/opt/lr2021" -name __pycache__ -prune -exec rm -rf {} +
 chk "nft -c -f /etc/nftables.conf" "nft -c -f $MNT/etc/nftables.conf"
 chk "Keyfiles 600 root" "[ -z \"\$(find $MNT/etc/NetworkManager/system-connections -type f ! -perm 600)\" ]"

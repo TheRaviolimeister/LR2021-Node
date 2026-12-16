@@ -42,4 +42,7 @@ DISCLAIMER
 THIRD-PARTY COMPONENTS
   - lib/serial: pySerial, (C) Chris Liechti, BSD-3-Clause licence (see lib/serial/LICENSE.txt)
   - RadioLib (used to build the firmware, not included): (C) Jan Gromeš, MIT licence
+  - App/source/packages/codec2_ffi/src/codec2: Codec2 speech codec, (C) David Rowe and contributors,
+    GNU LGPL 2.1 (see COPYING there). It is built as a separate shared library (codec2_ffi) that can be
+    replaced by your own build; it is not covered by the RavCom licence.
   - Flutter packages used by the app are listed in App/source/pubspec.yaml with their own licences
