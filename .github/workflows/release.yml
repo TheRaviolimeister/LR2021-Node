@@ -364,7 +364,7 @@ jobs:
                 "date": "$date",
                 "downloadURL": "https://raw.githubusercontent.com/$repo/dist/LR2021-Node-ios.ipa",
                 "size": $size,
-                "minOSVersion": "13.0"
+                "minOSVersion": "15.0"
               }]
             }],
             "news": []
