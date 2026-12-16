@@ -219,6 +219,8 @@ class ChannelWatch {
 
   /// Messwert einordnen; true = Kanal belegt.
   bool busy(double rssi) {
+    // unter -140 dBm: kein Messwert (Chip meldet kurz nach dem Senden „ungültig“), weder belegt noch Grundrauschen
+    if (rssi < -140) return false;
     final f = floor;
     // ohne Vorwissen gilt nur ein wirklich starkes Signal als belegt
     final isBusy = f != null ? rssi > f + marginDb : rssi > -85;
@@ -228,6 +230,9 @@ class ChannelWatch {
     }
     return isBusy;
   }
+
+  /// Grundrauschen neu lernen (z. B. wenn es dauerhaft gestiegen ist).
+  void relearn() => _quiet.clear();
 }
 
 /// Sendereihenfolge, wenn jedes Teil zweimal gesendet wird: die zweite Kopie folgt [lag] Teile später (zeitversetzt,

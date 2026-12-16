@@ -1216,6 +1216,7 @@ class NodeApp extends ChangeNotifier {
       }
       await Future<void>.delayed(Duration(milliseconds: 250 + _rnd.nextInt(500)));
     }
+    s.watch.relearn(); // so lange sendet niemand: das Grundrauschen ist gestiegen
     _log(s.role, LogKind.info, tr('Kanal seit {0} s belegt – sende trotzdem', [maxS]));
   }
 

@@ -258,17 +258,21 @@ class PosixSerial:
     def __init__(self, path, baud):
         import termios
         self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
-        attrs = termios.tcgetattr(self.fd)
-        speed = getattr(termios, "B%d" % baud)
-        attrs[0] = 0                                        # iflag
-        attrs[1] = 0                                        # oflag
-        attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
-        attrs[3] = 0                                        # lflag
-        attrs[4] = attrs[5] = speed
-        attrs[6][termios.VMIN] = 0
-        attrs[6][termios.VTIME] = 1                         # 0,1 s
-        termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
-        termios.tcflush(self.fd, termios.TCIOFLUSH)
+        try:
+            attrs = termios.tcgetattr(self.fd)
+            speed = getattr(termios, "B%d" % baud)
+            attrs[0] = 0                                        # iflag
+            attrs[1] = 0                                        # oflag
+            attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+            attrs[3] = 0                                        # lflag
+            attrs[4] = attrs[5] = speed
+            attrs[6][termios.VMIN] = 0
+            attrs[6][termios.VTIME] = 1                         # 0,1 s
+            termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
+            termios.tcflush(self.fd, termios.TCIOFLUSH)
+        except Exception:
+            self.close()    # Anschluss ohne Hardware (EIO): sonst bleibt er bei jeder Suche offen
+            raise
 
     def read(self, n):
         return os.read(self.fd, n)
@@ -280,7 +284,9 @@ class PosixSerial:
             view = view[k:]
 
     def close(self):
-        os.close(self.fd)
+        fd, self.fd = self.fd, -1
+        if fd >= 0:
+            os.close(fd)
 
 
 def open_port(path, baud):

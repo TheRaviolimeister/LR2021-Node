@@ -122,6 +122,8 @@ void main() {
     expect(w.busy(-110), isFalse); // 8 dB über dem Rauschen: noch frei
     expect(w.busy(-95), isTrue); // anderer Sender
     expect(w.floor, lessThan(-114)); // belegte Werte verändern das Rauschen nicht
+    expect(w.busy(-271), isFalse); // ungültiger Messwert direkt nach dem Senden
+    expect(w.floor, closeTo(-118, 1.5));
   });
 
   test('Frequenzsuche: Ergebnis der Node lesen, Bandplan-Hinweise', () {

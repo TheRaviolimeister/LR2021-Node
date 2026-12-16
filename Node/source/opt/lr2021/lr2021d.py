@@ -39,7 +39,7 @@ from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
 import webapp  # noqa: E402
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 CONF_PATH = "/etc/lr2021/node.json"
 STATE_DIR = "/var/lib/lr2021"
 INSTALL_DIR = "/opt/lr2021"
@@ -326,6 +326,7 @@ class ModemLink(Fanout):
                 if self.port is port:
                     log.warning("ESP32 %s (%s) getrennt: %s", self.role, self.path, e)
                     self.port = None
+                    port.close()
                 break
             if data:
                 self.rx_bytes += len(data)
@@ -363,6 +364,7 @@ class GpsLink(Fanout):
             except Exception as e:
                 log.warning("GPS getrennt: %s", e)
                 self.port = None
+                port.close()
                 break
             if not chunk:
                 continue

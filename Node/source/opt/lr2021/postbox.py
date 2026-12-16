@@ -211,6 +211,9 @@ class ResendPolicy:
         return missing > 0 and self.stall < self.max_stall and self.rounds <= self.max_rounds
 
 
+RSSI_MIN = -140.0       # darunter meldet der Chip „ungültig“ (-255,5 dBm, mit Endstufe noch weniger)
+
+
 class ChannelWatch:
     """Grundrauschen merken; „belegt“, wenn der Pegel deutlich darüber liegt (auch Fremdsender ohne LoRa)."""
 
@@ -226,6 +229,8 @@ class ChannelWatch:
         return s[min(len(s) - 1, int(len(s) * 0.2))]
 
     def busy(self, rssi):
+        if rssi < RSSI_MIN:          # kein Messwert (kurz nach dem Senden): weder belegt noch Grundrauschen
+            return False
         f = self.floor
         b = rssi > f + self.margin if f is not None else rssi > -85
         if not b:
@@ -877,6 +882,7 @@ class Mailbox:
                 waited = True
                 log.info("Kanal belegt (%.0f dBm, Rauschen %.0f dBm) – warte", v, w.floor or 0)
             time.sleep(0.25 + random.random() * 0.5)
+        w.quiet.clear()              # so lange sendet niemand: das Grundrauschen ist gestiegen, neu lernen
 
     def _send(self, role, pkt, careful=None, job=None):
         """Ein Paket senden; bei belegtem Kanal (CAD) später noch einmal. Gibt True bei Erfolg zurück."""
@@ -1133,7 +1139,9 @@ class Mailbox:
                         m.set_lora(fq, bw, cfg0["sf"], int(cfg0["cr"][2:]), int(cfg0["sync"], 16), 0, cfg0["preamble"])
                         m.rx_start()
                         time.sleep(0.01)
-                        vals[fq] = [m.rssi() for _ in range(4)]
+                        vs = [v for v in (m.rssi() for _ in range(4)) if v >= RSSI_MIN]
+                        if vs:
+                            vals[fq] = vs
                     except Exception as e:
                         log.warning("Suche %.3f MHz: %s", fq, e)
                 if not vals:
