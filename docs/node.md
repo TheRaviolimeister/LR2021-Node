@@ -55,6 +55,8 @@ own) can still be reached by number.
   it – announced three times, at the highest permitted power, resent until every receiver has it
   complete, waiting while someone else transmits loudly on the channel. The phone can disconnect
   meanwhile; unfinished jobs continue after a restart of the node.
+- **Clock:** the Pi has no battery-backed clock. The node takes the time from the internet (NTP), otherwise from GPS,
+  otherwise from the app when it connects. The web page shows the time and where it came from.
 - **Quietest frequency:** the node scans a range (e.g. 430–440 MHz) with ESP32 B for a chosen time and
   reports how often each 125 kHz channel was busy; the app shows the quietest ones and applies one.
 - After a restart of an ESP32 the node sets the radio values the app used last.

@@ -625,16 +625,16 @@ class LrModem:
                 pass
             raise
         # Neustart abwarten: das Modem antwortet wieder, mit kleiner Laufzeit
-        t_end = time.time()
+        t_end = time.monotonic()
         time.sleep(1.0)
         while True:
             try:
                 new = self.info(timeout=1.0)
-                if new["uptime_s"] < time.time() - t_end + 2:
+                if new["uptime_s"] < time.monotonic() - t_end + 2:
                     break
             except (TimeoutError, ModemError):
                 pass
-            if time.time() - t_end > reboot_timeout:
+            if time.monotonic() - t_end > reboot_timeout:
                 raise TimeoutError("Modem meldet sich nach dem Update nicht")
             time.sleep(0.3)
         want = "%d.%d.%d" % fw["version"]
@@ -831,13 +831,13 @@ def main(argv=None):
             else:
                 _print_dict(m.fe())
         elif a.cmd == "ota":
-            t0 = time.time()
+            t0 = time.monotonic()
 
             def prog(done, total):
-                print("\r%5.1f %%  %d/%d Bytes  %.0f s" % (100.0 * done / total, done, total, time.time() - t0),
+                print("\r%5.1f %%  %d/%d Bytes  %.0f s" % (100.0 * done / total, done, total, time.monotonic() - t0),
                       end="", flush=True)
             new = m.ota(fw, prog)
-            print("\nfertig nach %.0f s – Modem läuft mit Firmware %s (ESP32 %s)" % (time.time() - t0, new["firmware"],
+            print("\nfertig nach %.0f s – Modem läuft mit Firmware %s (ESP32 %s)" % (time.monotonic() - t0, new["firmware"],
                                                                               new["role"]))
         elif a.cmd == "autorx":
             m.set_autorx(bool(a.on))

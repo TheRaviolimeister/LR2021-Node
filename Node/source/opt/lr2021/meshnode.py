@@ -25,6 +25,8 @@ import struct
 import threading
 import time
 
+from nodeclock import CLOCK, mono
+
 log = logging.getLogger("lr2021d.mesh")
 
 BROADCAST = 0xFFFFFFFF
@@ -471,7 +473,8 @@ def position_payload(lat, lon, alt=None, precision=32):
     w = Pb().fixed32(1, q(lat)).fixed32(2, q(lon))
     if alt is not None and precision >= 32:
         w.varint(3, int(round(alt)) & 0xFFFFFFFF)
-    w.fixed32(4, int(time.time()))
+    if CLOCK.trusted:                            # lieber keine als eine falsche Zeit senden
+        w.fixed32(4, int(time.time()))
     if precision < 32:
         w.varint(23, precision)
     return w.out()
@@ -483,7 +486,10 @@ def telemetry_payload(uptime_s=None, air_util=None):
         dm.float32(4, air_util)
     if uptime_s is not None:
         dm.varint(5, int(uptime_s))
-    return Pb().fixed32(1, int(time.time())).bytes(2, dm.out()).out()
+    w = Pb()
+    if CLOCK.trusted:
+        w.fixed32(1, int(time.time()))
+    return w.bytes(2, dm.out()).out()
 
 
 def routing_ack(error=0):
@@ -512,7 +518,7 @@ class MeshNode:
         self.stats = {"relayed": 0, "relay_cancelled": 0, "bridged": 0, "acked": 0, "answered": 0, "sent": 0}
         self._keys = (None, None, None)       # (priv_b64, priv, pub)
         self._shared = {}
-        t = time.time()
+        t = mono()
         # erste Visitenkarte 1–2 min nach dem Start, Position/Telemetrie danach im eingestellten Abstand
         self.last = {"info": t - 1e9, "pos": t - 1e9, "tel": t - 1e9}
         self._first = t + 60 + random.random() * 60
@@ -602,7 +608,7 @@ class MeshNode:
         """(lat, lon, alt) vom GPS der Node (höchstens 2 min alt), sonst die feste Position aus der App."""
         gps = getattr(getattr(self.box, "hub", None), "gps", None)
         fix = getattr(gps, "fix", None) or {}
-        if fix.get("valid") and time.time() - fix.get("time", 0) < 120 and "lat" in fix:
+        if fix.get("valid") and mono() - fix.get("_mono", -1e9) < 120 and "lat" in fix:
             return fix["lat"], fix["lon"], fix.get("alt")
         c = self.cfg
         if c.get("lat") is not None and c.get("lon") is not None:
@@ -625,7 +631,7 @@ class MeshNode:
             with open("/proc/uptime") as f:
                 up = float(f.read().split()[0])
         except Exception:
-            up = time.time() - self.started
+            up = mono() - self.started
         key = None if ham or dest == BROADCAST else self.shared_for(dest)
         self._tx(role, build(self.me, self._new_id(), self.channels(ham)[0], PORT_TELEMETRY, telemetry_payload(up),
                              dest=dest, hop_limit=self._hop(), pki_key=key), delay)
@@ -639,7 +645,7 @@ class MeshNode:
         me = self.me
         if p is None or p.frm == me or not me:
             return
-        now = time.time()
+        now = mono()
         dup_key = "%d:%d" % (p.frm, p.id)
         with self.lock:
             if dup_key in self.seen:
@@ -652,7 +658,7 @@ class MeshNode:
             self.seen[dup_key] = now
         key = "%08x" % p.frm
         n = self.nodes.setdefault(key, {})
-        n["heard"] = int(now)
+        n["heard"] = int(time.time())
         n["snr"] = ev.get("snr")
         n["rssi"] = ev.get("rssi")
         n["hops"] = p.hop_start - p.hop_limit if p.hop_start >= p.hop_limit else 0
@@ -717,17 +723,17 @@ class MeshNode:
             elif fld == 8 and wt == 2 and len(v) == 32:
                 n["pub"] = base64.b64encode(v).decode()
         if p.want_response and (p.dest == self.me or p.broadcast):
-            last = self.answered.get(p.frm, 0)
-            if time.time() - last >= 600:
-                self.answered[p.frm] = time.time()
+            last = self.answered.get(p.frm, -1e9)
+            if mono() - last >= 600:
+                self.answered[p.frm] = mono()
                 self.send_nodeinfo(role, p.frm, delay=0.5 + random.random() * 1.5)
                 self.stats["answered"] += 1
 
     def _ask_info(self, role, num, every_s):
-        last = self.asked.get(num, 0)
-        if time.time() - last < every_s:
+        last = self.asked.get(num, -1e9)
+        if mono() - last < every_s:
             return
-        self.asked[num] = time.time()
+        self.asked[num] = mono()
         self.send_nodeinfo(role, num, want_response=True, delay=1.5 + random.random() * 2)
 
     def _maybe_relay(self, role, ev, p, ok, ham, dup_key):
@@ -789,8 +795,16 @@ class MeshNode:
                 self._later(other, dup_key, 0.3 + random.random() * 0.7, bytes(data), "bridged")
 
     # ---------------------------------------------------------------- regelmäßig
+    def clock_stepped(self, delta, old):
+        """Uhr gestellt: „zuletzt gehört“ seit dem Dienststart mitziehen."""
+        since = old - (mono() - self.started) - 1
+        for n in self.nodes.values():
+            if since <= n.get("heard", 0) <= old + 1:
+                n["heard"] = int(n["heard"] + delta)
+                self.dirty = True
+
     def tick(self):
-        now = time.time()
+        now = mono()
         with self.lock:
             for k in [k for k, t in self.seen.items() if now - t > 1800]:
                 del self.seen[k]
@@ -818,7 +832,7 @@ class MeshNode:
     def save(self):
         with self.lock:
             self.dirty = False
-            self._saved = time.time()
+            self._saved = mono()
             if len(self.nodes) > 3000:
                 old = sorted(self.nodes, key=lambda k: self.nodes[k].get("heard", 0))
                 for k in old[:len(self.nodes) - 3000]:

@@ -28,6 +28,7 @@ import time
 
 from lrmodem import LrModem, ModemError, build_frame
 from meshnode import MeshNode
+from nodeclock import CLOCK, mono
 
 log = logging.getLogger("lr2021d.postfach")
 
@@ -408,6 +409,40 @@ class Mailbox:
             self.modems[role] = m
         self._load_jobs()
         self.mesh = MeshNode(self)
+        self._boot_ids = (self.last_id, self.own_last)      # was danach kommt, trägt evtl. noch eine falsche Zeit
+        CLOCK.listeners.append(self._clock_stepped)
+
+    def _clock_stepped(self, delta, old):
+        """Uhr zum ersten Mal gestellt: seit dem Start gespeicherte Einträge auf die richtige Zeit bringen."""
+        def fix(path, first):
+            out, n = [], 0
+            try:
+                with open(path) as f:
+                    for line in f:
+                        try:
+                            it = json.loads(line)
+                            if it["id"] > first:
+                                it["t"] = round(it["t"] + delta, 3)
+                                msg = it.get("msg")
+                                if isinstance(msg, dict) and msg.get("i") == "Meshtastic-App" and "at" in msg:
+                                    msg["at"] = int(msg["at"] + delta * 1000)
+                                line = json.dumps(it, ensure_ascii=False, separators=(",", ":")) + "\n"
+                                n += 1
+                        except (ValueError, KeyError, TypeError):
+                            pass
+                        out.append(line)
+            except OSError:
+                return 0
+            if n:
+                with open(path + ".neu", "w") as f:
+                    f.writelines(out)
+                os.replace(path + ".neu", path)
+            return n
+        with self.lock:
+            n = fix(self.rx_path, self._boot_ids[0]) + fix(self.own_path, self._boot_ids[1])
+            self.mesh.clock_stepped(delta, old)
+        if n:
+            log.info("Postfach: Zeit von %d Einträgen berichtigt", n)
 
     # ---------------------------------------------------------------- Start
     def start(self, port=CONTROL_PORT):
@@ -459,7 +494,7 @@ class Mailbox:
     def _gps_pos(self):
         """Aktuelle GPS-Position der Node (höchstens 2 min alt) oder None."""
         fix = getattr(getattr(self.hub, "gps", None), "fix", None) or {}
-        if fix.get("valid") and "lat" in fix and time.time() - fix.get("time", 0) < 120:
+        if fix.get("valid") and "lat" in fix and mono() - fix.get("_mono", -1e9) < 120:
             return fix["lat"], fix["lon"]
         return None
 
@@ -675,7 +710,7 @@ class Mailbox:
             return
         key = "%08x" % p["from"]
         dup = "%s:%d" % (key, p["id"])
-        now = time.time()
+        now = mono()
         if dup in self.seen:
             return
         self.seen[dup] = now
@@ -701,7 +736,7 @@ class Mailbox:
 
     def _hold(self, role, seconds):
         with self.lock:
-            self.quiet_until[role] = max(self.quiet_until[role], time.time() + min(seconds, 1800))
+            self.quiet_until[role] = max(self.quiet_until[role], mono() + min(seconds, 1800))
 
     def _in_for(self, role, key, who, xfer, count, size):
         xkey = "%s:%d" % (key, xfer)
@@ -709,7 +744,7 @@ class Mailbox:
         if x is None:
             x = {"xkey": xkey, "role": role, "key": key, "who": who, "xfer": xfer, "count": count, "size": size,
                  "parts": {}, "name": "", "mime": "", "nacks": 0, "timer": None, "announced": False,
-                 "started": time.time()}
+                 "started": mono()}
             self.inx[xkey] = x
         return x
 
@@ -772,7 +807,7 @@ class Mailbox:
     def _finish_in(self, x):
         data = b"".join(x["parts"][i] for i in range(x["count"]))
         self.inx.pop(x["xkey"], None)
-        self.done_x[x["xkey"]] = time.time()
+        self.done_x[x["xkey"]] = mono()
         name = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in (x["name"] or "datei"))[:60]
         fn = "%s_%s_%s" % (time.strftime("%Y%m%d-%H%M%S"), x["who"].replace("/", "_")[:12], name)
         path = os.path.join(self.dir, "files", fn)
@@ -788,7 +823,7 @@ class Mailbox:
         self._respond(x["role"], self._ack_pkt(x["xfer"], True, []))
         with self.lock:
             if not any(o["role"] == x["role"] for o in self.inx.values()):
-                self.quiet_until[x["role"]] = min(self.quiet_until[x["role"]], time.time() + 5)
+                self.quiet_until[x["role"]] = min(self.quiet_until[x["role"]], mono() + 5)
         self._push({"op": "file", "from": x["key"], "who": x["who"], "name": x["name"], "size": len(data)})
 
     def _ack_pkt(self, xfer, done, missing):
@@ -810,7 +845,7 @@ class Mailbox:
             job = next((j for j in self.jobs if j.kind == "file" and j.params.get("xfer") == a["xfer"]), None)
             if job is None:
                 return
-            job.last_ack = time.time()
+            job.last_ack = mono()
             if a["done"]:
                 if who not in job.acked_by:
                     job.acked_by.append(who)
@@ -861,7 +896,7 @@ class Mailbox:
 
     def _next_job(self, role):
         with self.lock:
-            if time.time() < self.quiet_until[role]:
+            if mono() < self.quiet_until[role]:
                 # fremde Übertragung angekündigt: eigene Aufträge warten (Suchläufe dürfen)
                 return next((j for j in self.jobs if j.role == role and j.state == "wartet" and j.kind == "scan"
                              and not j.cancelled), None)
@@ -869,9 +904,9 @@ class Mailbox:
 
     def _wait_clear(self, role, max_s=60):
         m, w = self.modems[role], self.watch[role]
-        t0 = time.time()
+        t0 = mono()
         waited = False
-        while time.time() - t0 < max_s:
+        while mono() - t0 < max_s:
             try:
                 v = m.rssi()
             except Exception:
@@ -959,7 +994,7 @@ class Mailbox:
             log.info("Auftrag %s (%s) nach Neustart wieder aufgenommen", job.id, p.get("name"))
 
     def _push_job(self, job, force=True):
-        now = time.time()
+        now = mono()
         if not force and now - getattr(job, "_pushed", 0) < 0.5:
             return
         job._pushed = now
@@ -1051,14 +1086,14 @@ class Mailbox:
     def _await_acks(self, job):
         """Auf Rückmeldungen warten; kurz sammeln, wenn welche kommen."""
         role = job.role
-        end = time.time() + 8 + job.probes * 2
+        end = mono() + 8 + job.probes * 2
         first = None
-        while time.time() < end and not job.cancelled:
+        while mono() < end and not job.cancelled:
             self._drain(role, block=0.2)
             with self.lock:
                 if job.pending:
-                    first = first or time.time()
-                    if time.time() - first > 1.5:
+                    first = first or mono()
+                    if mono() - first > 1.5:
                         return
                 elif job.acked_by and not job.missing_by:
                     return
@@ -1126,11 +1161,11 @@ class Mailbox:
         stats = {fq: [0, 0, -99.0] for fq in freqs}     # Messungen, belegt, stärkstes Signal über Rauschen
         floors = []
         self.scanning.add(role)
-        t0, total = time.time(), p["minutes"] * 60
+        t0, total = mono(), p["minutes"] * 60
         sweeps = 0
         self._set(job, "sucht", "Suchlauf über %d Kanäle" % len(freqs), 0.0)
         try:
-            while time.time() - t0 < total and not job.cancelled:
+            while mono() - t0 < total and not job.cancelled:
                 vals = {}
                 for fq in freqs:
                     if job.cancelled:
@@ -1157,7 +1192,7 @@ class Mailbox:
                             st[1] += 1
                         st[2] = max(st[2], v - floor)
                 sweeps += 1
-                self._set(job, progress=min(1.0, (time.time() - t0) / total),
+                self._set(job, progress=min(1.0, (mono() - t0) / total),
                           info="Durchgang %d, Rauschen %.0f dBm" % (sweeps, floor))
         finally:
             self.scanning.discard(role)
@@ -1172,7 +1207,7 @@ class Mailbox:
         chans = [{"mhz": fq, "busy": round(st[1] / st[0], 4) if st[0] else 1.0, "max_db": round(st[2], 1)}
                  for fq, st in sorted(stats.items())]
         res = {"t": time.time(), "role": role, "from_mhz": p["from_mhz"], "to_mhz": p["to_mhz"], "bw_khz": bw,
-               "step_khz": step, "minutes": round((time.time() - t0) / 60, 1), "sweeps": sweeps,
+               "step_khz": step, "minutes": round((mono() - t0) / 60, 1), "sweeps": sweeps,
                "floor_dbm": round(sorted(floors)[len(floors) // 2], 1) if floors else None,
                "channels": chans, "quiet": quiet_windows(chans, bw, step)}
         job.result = res
@@ -1218,10 +1253,10 @@ class Mailbox:
 
     # ---------------------------------------------------------------- Aufräumen
     def _housekeeping(self):
-        last_prune = 0.0
+        last_prune = -1e9
         while True:
             time.sleep(60)
-            now = time.time()
+            now = mono()
             if now - last_prune > 3600:
                 last_prune = now
                 try:
@@ -1311,6 +1346,10 @@ class Mailbox:
 
     def handle(self, req):
         op = req.get("op")
+        if op in ("hello", "time") and isinstance(req.get("time"), (int, float)):
+            CLOCK.offer("app", req["time"] / 1000.0)          # Uhrzeit des Handys/PCs in ms
+        if op == "time":
+            return {"t": time.time(), "source": CLOCK.source}
         if op == "hello":
             return {"version": 1, "caps": ["sync", "lrfile", "scan", "own", "keep", "app", "security", "mesh"], "head": self.last_id,
                     "own_head": self.own_last, "node": self.node_id,

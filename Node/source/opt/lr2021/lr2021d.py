@@ -14,6 +14,7 @@ lr2021d – der Dienst auf dem Orange Pi der LR2021 Node.
 Nur Python-Standardbibliothek. Alle Netzwege (WLAN-Hotspot, USB-Netz, LAN) erreichen denselben Dienst.
 """
 import base64
+import calendar
 import glob
 import hashlib
 import http.server
@@ -35,6 +36,7 @@ from urllib.parse import urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from lrmodem import build_frame, parse_frame, open_port, LrModem, load_firmware, OTA_MIN_VERSION  # noqa: E402
+from nodeclock import CLOCK, mono  # noqa: E402
 from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
 import webapp  # noqa: E402
@@ -218,8 +220,8 @@ def probe_modem(path, cfg):
             time.sleep(0.05)
             for attempt in range(4):
                 port.write(build_frame(CMD_GET_INFO, 0x70 + attempt))
-                buf, deadline = b"", time.time() + 0.7
-                while time.time() < deadline:
+                buf, deadline = b"", mono() + 0.7
+                while mono() < deadline:
                     chunk = port.read(256)
                     if not chunk:
                         continue
@@ -350,6 +352,7 @@ class GpsLink(Fanout):
         self.path = None
         self.fix = {}
         self.last_line = 0
+        self._rmc = None          # (GPS-Zeit, mono()) des letzten gültigen RMC-Satzes
 
     def attach(self, port, path):
         self.port, self.path = port, path
@@ -373,7 +376,7 @@ class GpsLink(Fanout):
                 line, buf = buf.split(b"\n", 1)
                 line = line.strip()
                 if line.startswith(b"$"):
-                    self.last_line = time.time()
+                    self.last_line = mono()
                     self._parse(line.decode("ascii", "replace"))
                     self.broadcast(line + b"\r\n")
             if len(buf) > 4096:
@@ -391,8 +394,21 @@ class GpsLink(Fanout):
                     self.fix["lon"] = (float(f[4][:3]) + float(f[4][3:]) / 60) * (-1 if f[5] == "W" else 1)
                     self.fix["alt"] = float(f[9] or 0)
                     self.fix["time"] = time.time()
+                    self.fix["_mono"] = mono()
+            elif f[0][3:] == "RMC" and len(f) > 9 and f[2] == "A":
+                self._clock(f[1], f[9])
         except (ValueError, IndexError):
             pass
+
+    def _clock(self, hms, dmy):
+        """GPS-Zeit (UTC) an die Uhr geben, sobald zwei Sätze nacheinander zusammenpassen."""
+        t = calendar.timegm((2000 + int(dmy[4:6]), int(dmy[2:4]), int(dmy[0:2]),
+                             int(hms[0:2]), int(hms[2:4]), int(hms[4:6]), 0, 0, 0)) + float("0" + hms[6:] if hms[6:] else 0)
+        now, last = mono(), self._rmc
+        self._rmc = (t, now)
+        if last and now - last[1] < 10 and abs((t - last[0]) - (now - last[1])) < 1 \
+                and (CLOCK.src != "gps" or now - CLOCK.at > 60):
+            CLOCK.offer("gps", t)
 
 
 def probe_gps(path, baud):
@@ -400,8 +416,8 @@ def probe_gps(path, baud):
         port = open_port(path, baud)
     except Exception:
         return None
-    buf, deadline = b"", time.time() + 2.5
-    while time.time() < deadline:
+    buf, deadline = b"", mono() + 2.5
+    while mono() < deadline:
         try:
             chunk = port.read(256)
         except Exception:
@@ -550,7 +566,7 @@ class Hub:
             link.detach()
         time.sleep(0.3)                         # Lese-Thread der Brücke endet (Lese-Timeout 0,1 s)
         m = None
-        t0 = time.time()
+        t0 = mono()
         try:
             logf.write("Update über %s (%d Baud)\n" % (path, baud))
             logf.flush()
@@ -560,7 +576,7 @@ class Hub:
             def prog(done, total):
                 self.progress[role] = int(100 * done / total)
             new = m.ota(fw, prog)
-            msg = "Update erfolgreich (%.0f s): ESP32 %s läuft mit Firmware %s" % (time.time() - t0, role,
+            msg = "Update erfolgreich (%.0f s): ESP32 %s läuft mit Firmware %s" % (mono() - t0, role,
                                                                                 new["firmware"])
             logf.write(msg + "\n")
             return True, msg
@@ -1055,7 +1071,7 @@ class App:
     def __init__(self, cfg):
         self.cfg = cfg
         self.hub = Hub(cfg)
-        self.started = time.time()
+        self.started = mono()
         self.nid = node_id()
         self.bt = BtAgent(self.name, cfg["bt_channels"], cfg["bt_mux_channel"], cfg["bt_pairable"])
         self.last_action = ""
@@ -1098,11 +1114,12 @@ class App:
             "kennung": self.nid,
             "version": VERSION,
             "laufzeit_s": int(float(up.split()[0])) if rc == 0 else None,
-            "dienst_laufzeit_s": int(time.time() - self.started),
+            "uhr": {"zeit": int(time.time()), "quelle": CLOCK.source},
+            "dienst_laufzeit_s": int(mono() - self.started),
             "temperatur_c": temp,
             "modems": modems,
             "gps": {"anschluss": h.gps.path, "verbunden": h.gps.port is not None, "clients": h.gps.client_count,
-                    "daten": time.time() - h.gps.last_line < 5 if h.gps.last_line else False, **h.gps.fix},
+                    "daten": mono() - h.gps.last_line < 5 if h.gps.last_line else False, **{k: v for k, v in h.gps.fix.items() if not k.startswith("_")}},
             "wlan": {"ssid": self.ssid, "adresse": "10.42.0.1", "kanal": self.cfg["ap_channel"],
                      "aktiv": self.wlan_active() if shutil.which("nmcli") else None,
                      "heim_wlan": self.cfg["wlan_client_ssid"]},

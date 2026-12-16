@@ -17,6 +17,7 @@ import threading
 import time
 
 import meshnode as M
+from nodeclock import CLOCK
 
 log = logging.getLogger("lr2021d.meshapi")
 
@@ -272,6 +273,13 @@ class MeshApi:
         payload = M.pb_get(d, 2, b"")
         me = self.mesh.me
         if dest == me or port == 6:                    # Admin/an sich selbst: nichts senden
+            if port == 6:
+                try:
+                    t = M.pb_get(M.pb_parse(payload), 43)           # set_time_only: Uhrzeit der Meshtastic-App
+                    if t:
+                        CLOCK.offer("app", t if isinstance(t, int) else struct.unpack("<I", t)[0])
+                except (ValueError, IndexError, struct.error):
+                    pass
             self._queue_status(c, pid, 0)
             return
         role = self._role()

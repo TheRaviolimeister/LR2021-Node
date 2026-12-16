@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.1
+
+- **Node clock:** the node has no battery-backed clock. Without internet it now takes the time from GPS, or from the
+  RavCom or Meshtastic app when it connects (internet before GPS before app). Entries stored before that are corrected,
+  and no wrong time is sent into the mesh. The node's web page shows the time and its source.
+- **Node fixed:** without a GPS receiver the node service stopped answering after a few hours (web page, new
+  connections).
+- **Sending fixed:** an invalid signal reading right after a transmission could make the node or the app wait up to
+  60 seconds before every packet.
+
 ## 1.10.0
 
 - **The node works on its own:** with Meshtastic it now relays packets, answers requests (node info, position,

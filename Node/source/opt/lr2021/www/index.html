@@ -134,7 +134,8 @@ async function load() {
     const r = await fetch('/api/status', {cache: 'no-store'});
     const s = await r.json();
     $('name').textContent = s.name;
-    $('sub').textContent = `Version ${s.version} · läuft seit ${dur(s.laufzeit_s)}`;
+    $('sub').textContent = `Version ${s.version} · läuft seit ${dur(s.laufzeit_s)}`
+      + (s.uhr ? ` · ${new Date(s.uhr.zeit * 1000).toLocaleString('de-DE')} (${({internet: 'Internet', gps: 'GPS', app: 'App'})[s.uhr.quelle] || 'Uhr nicht gestellt'})` : '');
     $('temp').textContent = s.temperatur_c != null ? `CPU ${s.temperatur_c.toFixed(1)} °C` : '';
     for (const r of ['A','B']) {
       const m = s.modems[r];
