@@ -851,6 +851,8 @@ const Map<String, String> enTexts = {
   'Frequenzsuche läuft …': 'Frequency scan running …',
   // Bluetooth Low Energy (iPhone und Android)
   'TestFlight konnte nicht geöffnet werden.': 'TestFlight could not be opened.',
+  'SENDET': 'TRANSMITTING',
+  'EMPFANG': 'RECEIVING',
   'iPhone/iPad: Updates kommen über die App TestFlight. „Installieren“ öffnet TestFlight.':
       'iPhone/iPad: updates come through the TestFlight app. “Install” opens TestFlight.',
   'Node einschalten, „Suchen“ drücken und die Node („RavCom-…“) auswählen. Beim ersten Verbinden fragt das iPhone, ob es koppeln soll – bestätigen. Über die eine Verbindung laufen ESP32 A und B, das GPS und das Postfach der Node – WLAN und mobile Daten des Handys bleiben frei.':

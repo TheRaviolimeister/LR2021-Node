@@ -214,19 +214,22 @@ class _LiveBox extends StatelessWidget {
     return Section(
       title: tr('Kanal live'),
       accent: col,
-      trailing: Text(s.transmitting ? 'SENDET' : (s.connected ? 'EMPFANG' : ''),
+      trailing: Text(s.transmitting ? tr('SENDET') : (s.connected ? tr('EMPFANG') : ''),
           style: mono(context, size: 11, color: s.transmitting ? rc.crit : rc.ok, weight: FontWeight.w700)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(rssi == null ? '—' : rssi.toStringAsFixed(1), style: mono(context, size: 30, weight: FontWeight.w700)),
           const SizedBox(width: 6),
           Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(tr('dBm Rauschen'), style: TextStyle(color: rc.muted))),
-          const Spacer(),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(tr('letztes Paket'), style: TextStyle(color: rc.muted, fontSize: 11.5)),
-            Text(s.lastRx == null ? '–' : tr('{0} dBm · {1}', [s.lastRxRssi?.toStringAsFixed(0), ago(s.lastRx)]),
-                style: mono(context, size: 12.5)),
-          ]),
+          const SizedBox(width: 8),
+          // schmale Handys: rechte Spalte kürzt statt überzulaufen
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(tr('letztes Paket'), style: TextStyle(color: rc.muted, fontSize: 11.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(s.lastRx == null ? '–' : tr('{0} dBm · {1}', [s.lastRxRssi?.toStringAsFixed(0), ago(s.lastRx)]),
+                  style: mono(context, size: 12.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
         ]),
         const SizedBox(height: 8),
         ClipRRect(
