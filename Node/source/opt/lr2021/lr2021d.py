@@ -1404,8 +1404,8 @@ class App:
                 threading.Thread(target=bt_frontend, args=(self.hub, target, int(ch)), daemon=True).start()
             if self.cfg["bt_mux_channel"]:
                 threading.Thread(target=bt_mux_frontend, args=(int(self.cfg["bt_mux_channel"]),), daemon=True).start()
-            if self.cfg.get("ble", True) and blelink:
-                blelink.start(self.name, run_bridge, bool(self.cfg.get("ble_encrypt", True)))
+            if self.cfg["ble"] and blelink:
+                blelink.start(self.name, run_bridge, bool(self.cfg["ble_encrypt"]))
         threading.Thread(target=self.auto_esp_update, daemon=True).start()
         if shutil.which("nmcli"):
             threading.Thread(target=self.start_wlan, daemon=True).start()
