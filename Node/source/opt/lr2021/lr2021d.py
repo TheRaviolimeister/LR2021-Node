@@ -46,7 +46,7 @@ except Exception:  # pragma: no cover
     blelink = None
 import webapp  # noqa: E402
 
-VERSION = "1.6.1"
+VERSION = "1.6.2"
 CONF_PATH = "/etc/lr2021/node.json"
 STATE_DIR = "/var/lib/lr2021"
 INSTALL_DIR = "/opt/lr2021"
@@ -889,8 +889,8 @@ class Web(http.server.BaseHTTPRequestHandler):
             return
         if path == "/app" or path.startswith("/app/") or path.startswith("/ws/"):
             if not self.app.webapp_on():
-                body = nodelang.tr("Die Web-App ist ausgeschaltet (App: Einstellungen → Node, oder hier im "
-                                   "Verwaltungsbereich).").encode()
+                body = nodelang.tr("Die Web-App ist ausgeschaltet (App: Einstellungen → Verbindung, oder auf der "
+                                   "Startseite der Verwaltung unter http://<Node>/).").encode()
                 self.send_response(404)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -1032,6 +1032,11 @@ def install_update(data, install_dir=INSTALL_DIR, backup_dir=BACKUP_DIR):
         staging = install_dir + ".neu"
         shutil.rmtree(staging, ignore_errors=True)
         shutil.copytree(new, staging, symlinks=True)
+        for sub in ("webapp", "firmware"):              # schlanke Pakete ohne diese Teile: vorhandene behalten
+            old = os.path.join(install_dir, sub)
+            if os.path.isdir(old) and not os.path.exists(os.path.join(staging, sub)):
+                shutil.copytree(old, os.path.join(staging, sub), symlinks=True)
+                out.append("%s/ aus der bisherigen Version übernommen" % sub)
         if os.path.isdir(install_dir):
             shutil.rmtree(backup_dir, ignore_errors=True)
             os.rename(install_dir, backup_dir)          # alte Version sichern (gleiches Dateisystem → atomar)

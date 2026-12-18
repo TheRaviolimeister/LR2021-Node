@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.11.1
+
+- **Windows app starts on PCs without the Visual C++ runtime:** the three Microsoft runtime files
+  (vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll) now come with the app. Before, a fresh Windows (for example a
+  tablet) reported them as missing.
+- **Node web app kept on updates:** an update package without the web app or the ESP32 firmware no longer removes
+  them from the node; the existing ones stay.
+- **Smaller node update package:** the web app is stored compressed only (about 8 MB instead of 27 MB), so the update
+  is also practical over the USB console.
+- The message shown when the web app is switched off now points to the right place (app: Settings → Connection, or
+  the start page of the node's admin interface).
+
 ## 1.11.0
 
 - **iPhone: Bluetooth to the node.** The node now also offers Bluetooth Low Energy, which iPhones can use (they do

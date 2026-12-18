@@ -132,7 +132,12 @@ jobs:
           --dart-define=APP_VERSION=${{ needs.version.outputs.v }}
           --dart-define=UPDATE_REPO=${{ github.repository }}
       - shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../../LR2021-Node-windows-x64.zip
+        run: |
+          # Visual C++ runtime next to the app (app-local), so it starts on PCs without the redistributable
+          foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            Copy-Item "$env:WINDIR\System32\$d" build/windows/x64/runner/Release/ -ErrorAction Stop
+          }
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../../LR2021-Node-windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -324,7 +329,13 @@ jobs:
         run: |
           cd build/web
           find . -name '*.symbols' -delete
-          find . -type f \( -name '*.js' -o -name '*.wasm' -o -name '*.json' -o -name '*.otf' -o -name '*.ttf' \) -size +8k -exec gzip -9 -k {} \;
+          # CanvasKit build only: the skwasm/wimp renderers are never loaded
+          grep -q '"renderer":"canvaskit"' flutter_bootstrap.js
+          ! grep -q '"renderer":"skwasm"' flutter_bootstrap.js
+          find canvaskit -maxdepth 1 \( -name 'skwasm*' -o -name 'wimp*' \) -delete
+          # Keep only the compressed copy (the node serves .gz, unpacking it for browsers without gzip)
+          find . -type f ! -name index.html ! -name '*.png' ! -name '*.woff2' ! -name '*.gz' -size +4k -exec gzip -9 {} \;
+          test -s index.html && test -s main.dart.js.gz
           du -sh .
       - uses: actions/upload-artifact@v4
         with:

@@ -137,8 +137,8 @@ EN = {
     "Web-App aus": "Web app off",
     "Web-App an: %s": "Web app on: %s",
     "Web-App ist auf dieser Node nicht installiert": "The web app is not installed on this node",
-    "Die Web-App ist ausgeschaltet (App: Einstellungen → Node, oder hier im Verwaltungsbereich).":
-        "The web app is switched off (app: Settings → Node, or here on the admin page).",
+    "Die Web-App ist ausgeschaltet (App: Einstellungen → Verbindung, oder auf der Startseite der Verwaltung unter http://<Node>/).":
+        "The web app is switched off (app: Settings → Connection, or on the start page of the admin interface at http://<node>/).",
     # ---------------------------------------------------------------- Dienst
     "RavCom %s (%s) bereit – Web-Oberfläche auf Port %d": "RavCom %s (%s) ready – web interface on port %d",
     "Konfiguration %s nicht lesbar: %s": "Configuration %s not readable: %s",
@@ -268,6 +268,7 @@ EN = {
     "Paket unvollständig: lr2021/lr2021d.py fehlt": "Package incomplete: lr2021/lr2021d.py is missing",
     "Paket enthält weder lr2021/ noch debs/ noch install.sh": "The package contains neither lr2021/ nor debs/ nor install.sh",
     "Software ersetzt (alte Version: %s)": "Software replaced (old version: %s)",
+    "%s/ aus der bisherigen Version übernommen": "%s/ kept from the previous version",
     "Keine gesicherte Version in %s": "No saved version in %s",
     "Version getauscht: %s ↔ %s": "Version swapped: %s ↔ %s",
     "Bitte als root ausführen: sudo lr2021-update …": "Please run as root: sudo lr2021-update …",

@@ -2,6 +2,7 @@
 /opt/lr2021/webapp). Browser können kein TCP – die Datenports 2021–2024 werden darum unter
 /ws/<port> als WebSocket durchgereicht (RFC 6455, Binärrahmen, Daten unverändert)."""
 import base64
+import gzip
 import hashlib
 import logging
 import os
@@ -32,9 +33,13 @@ def serve_static(h, path):
     """GET /app/… – Datei aus dem Web-Build. Antwortet immer (auch 404)."""
     rel = path[len("/app"):].lstrip("/") or "index.html"
     full = os.path.realpath(os.path.join(ROOT, rel))
-    if not full.startswith(os.path.realpath(ROOT) + os.sep) or not os.path.isfile(full):
+
+    def there(p):  # Datei oder nur ihre .gz-Fassung (schlankes Paket ohne unkomprimierte Kopien)
+        return os.path.isfile(p) or os.path.isfile(p + ".gz")
+
+    if not full.startswith(os.path.realpath(ROOT) + os.sep) or not there(full):
         full = os.path.join(ROOT, "index.html") if "." not in os.path.basename(rel) else ""
-    if not full or not os.path.isfile(full):
+    if not full or not there(full):
         h.send_response(404)
         h.send_header("Content-Length", "0")
         h.end_headers()
@@ -42,6 +47,15 @@ def serve_static(h, path):
     ext = os.path.splitext(full)[1].lower()
     gz = full + ".gz"
     use_gz = os.path.isfile(gz) and "gzip" in h.headers.get("Accept-Encoding", "")
+    if not use_gz and not os.path.isfile(full):  # nur .gz vorhanden, Browser will kein gzip → entpacken
+        with gzip.open(gz, "rb") as f:
+            data = f.read()
+        h.send_response(200)
+        h.send_header("Content-Type", _TYPES.get(ext, "application/octet-stream"))
+        h.send_header("Content-Length", str(len(data)))
+        h.end_headers()
+        h.wfile.write(data)
+        return
     size = os.path.getsize(gz if use_gz else full)
     h.send_response(200)
     h.send_header("Content-Type", _TYPES.get(ext, "application/octet-stream"))

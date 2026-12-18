@@ -72,6 +72,11 @@ if (Test-Path (Join-Path $rel "lr2021_app.exe")) {
   $dst = Join-Path $out "LR2021-Node-Windows"
   if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }
   Copy-Item $rel $dst -Recurse
+  # Visual C++ runtime next to the app, so it also starts on PCs without the redistributable
+  foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+    $p = Join-Path $env:WINDIR "System32\$d"
+    if (Test-Path $p) { Copy-Item $p $dst -Force }
+  }
   Write-Host "Windows-App: $dst\lr2021_app.exe" -ForegroundColor Green
 }
 $apk = Join-Path $work "build\app\outputs\flutter-apk\app-release.apk"
