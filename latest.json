@@ -1,0 +1,47 @@
+{
+ "version": "1.11.0",
+ "page": "https://github.com/TheRaviolimeister/RavCom/releases/tag/v1.11.0",
+ "notes": "\n- **iPhone: Bluetooth to the node.** The node now also offers Bluetooth Low Energy, which iPhones can use (they do\n  not allow classic serial Bluetooth). On the iPhone: Radio \u2192 Bluetooth (node) \u2192 Search, select the node, confirm the\n  pairing request once. Everything runs over this one connection like on Android: both modules, GPS and the node's\n  mailbox. Android shows nearby nodes over Bluetooth Low Energy too (marked \u201cBLE\u201d); classic Bluetooth stays as before.\n  Needs node software 1.6.1.\n- **iPhone app through TestFlight** (when set up for the repository): install the TestFlight app, open the invitation\n  link, install RavCom; updates then come through TestFlight. The unsigned app for AltStore/SideStore stays available.\n- **I\u00b2C devices on the node (carrier board):** Settings \u2192 I\u00b2C devices. Plug in a device, tap the plus, search, done:\n  the node finds it and suggests what it is; unknown sensors can be described by hand (register, factor, unit).\n  Supported: displays 128\u00d764 (SSD1306, SSD1315, SH1106), climate sensors (BME280, BMP280, BME680/688, SHT3x, SHT4x,\n  AHT20/21, TMP117), light (BH1750), voltage/current/battery (INA219, INA226, MAX17048), clock (DS3231) and an\n  8-pin expander for buttons and LEDs (PCF8574). Needs node software 1.6.\n- **Display on the node:** overview, clock, last message, radio, readings and connection. Pages, brightness, night\n  hours, switching off when idle and rotation are set in the app.\n- **One language everywhere:** the display, the node's web page, its messages, log and update output now follow the\n  language set in the app (English or German). Messages from the ESP32 firmware are shown in that language, too.\n- **Use of the readings:** show on the display, send to the mesh (off by default), report the battery of the node;\n  a DS3231 keeps the time while the node is switched off.\n- **Node fixed:** after switching the node on (or a power cut) the radio modules kept their factory settings until an\n  app connected \u2013 lower power, no frequency correction, default 433 MHz channel. The node now restores the last radio\n  settings by itself within a few seconds.\n- **Receiver adapts to the noise floor (ESP32 firmware 1.2.4):** the noise is measured every minute instead of every\n  5 minutes, averaged, and the LNA of the carrier board is switched with finer thresholds. On both modules the\n  receive boost of the radio chip (about 1 dB) is switched on at quiet locations and off in noisy ones.\n- **Noise at the location** is shown for both modules (Radio \u2192 Modem) \u2013 useful for finding a good antenna position.\n- **Firmware update fixed:** on nodes without a GPS receiver the search for one disturbed the firmware update of the\n  ESP32, which then failed.\n- LR radio packets are never relayed as Meshtastic packets any more.\n- Radio page: the live channel box fits on narrow phones; \u201creceiving/transmitting\u201d is translated.\n- Damaged file parts are discarded; they could make a node request parts of a file that does not exist for several minutes.\n- Changing the radio settings is repeated when the module next to it is transmitting (the calibration of the radio chip fails during that time).\n\n",
+ "assets": {
+  "LR2021-Modem-A.bin": {
+   "size": 518208,
+   "sha256": "e96ba8a5c2a5b0329afbc393645f9e383460fd506cd1cc61b6713d5f8b546b39"
+  },
+  "LR2021-Modem-B.bin": {
+   "size": 517792,
+   "sha256": "dbf54ce3341434ead4c77fd40cc978a3b7d3a8a44b819a46f2b6c1aa35fc05ef"
+  },
+  "LR2021-Node-android.apk": {
+   "size": 64795403,
+   "sha256": "c3e53470e685d171e21b1fafb90bc8c6f7333953e0dfb7a4ccc176206e5f402c"
+  },
+  "LR2021-Node-ios.ipa": {
+   "size": 10598894,
+   "sha256": "f0278f3307abeaea67e2156623d9c9bfee0ea30c0fc8e30132f9184f1b568fe3"
+  },
+  "LR2021-Node-linux-x64.tar.gz": {
+   "size": 11789080,
+   "sha256": "f38886757783895a572ff1741a5c92143aea3d2bff37eeda48fa8f9f0d80e1e2"
+  },
+  "LR2021-Node-update-1.11.0.tar.gz": {
+   "size": 27156440,
+   "sha256": "e3297eb0663cade9eacdd3ad36d9eba6435dc7138269075cc0ee3a83fd25b703"
+  },
+  "LR2021-Node-windows-x64.zip": {
+   "size": 14673088,
+   "sha256": "ef203f791d532aee62a452b1d8c8b22c7dd2c09660864fa975ca103b327691d5"
+  },
+  "RavCom-Flasher.zip": {
+   "size": 12845,
+   "sha256": "f05527cc06f1f584352ec1b8592ef81d9c6b56211390be404e720ddbb1d35efd"
+  },
+  "SHA256SUMS.txt": {
+   "size": 806,
+   "sha256": "d916455ac794a11f8dc5f1bf5905429d47267d2adad67de7fd06e414826d1bd4"
+  },
+  "altstore-source.json": {
+   "size": 1096,
+   "sha256": "2e0394f27eeb3cdcf5d0e02adb531bc0c50184a18c257578bdff69c23ba71ead"
+  }
+ }
+}
