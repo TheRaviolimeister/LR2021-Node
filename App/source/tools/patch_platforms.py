@@ -79,6 +79,8 @@ if ios.exists():
         "NSPhotoLibraryUsageDescription": "Choose a picture or video to send over LR radio.",
         "NSCameraUsageDescription": "Take a photo to send over LR radio.",
         "NSMicrophoneUsageDescription": "Record a voice message to send over LR radio.",
+        "NSBluetoothAlwaysUsageDescription": "The app connects to the RavCom node over Bluetooth.",
+        "NSBluetoothPeripheralUsageDescription": "The app connects to the RavCom node over Bluetooth.",
     }
     for k, v in keys.items():
         if "<key>%s</key>" % k in s:
@@ -90,6 +92,22 @@ if ios.exists():
             s = s.replace("<dict>", "<dict>\n\t<key>%s</key>\n\t<true/>" % k, 1)
     ios.write_text(s, encoding="utf-8")
     print("iOS-Info.plist angepasst")
+
+# iOS: Bluetooth-Plugin (universal_ble) braucht mindestens iOS 13.1
+IOS_MIN = (13, 1)
+def _ios_min(m):
+    v = tuple(int(x) for x in m.group(2).split("."))
+    return m.group(1) + ("%d.%d" % IOS_MIN if v < IOS_MIN else m.group(2)) + m.group(3)
+pbx = root / "ios/Runner.xcodeproj/project.pbxproj"
+if pbx.exists():
+    s = pbx.read_text(encoding="utf-8")
+    s = re.sub(r"(IPHONEOS_DEPLOYMENT_TARGET = )([0-9.]+)(;)", _ios_min, s)
+    pbx.write_text(s, encoding="utf-8")
+pod = root / "ios/Podfile"
+if pod.exists():
+    s = pod.read_text(encoding="utf-8")
+    s = re.sub(r"^#?\s*platform :ios, '([0-9.]+)'", lambda m: "platform :ios, '%s'" % max(m.group(1), "%d.%d" % IOS_MIN, key=lambda v: tuple(int(x) for x in v.split("."))), s, flags=re.M)
+    pod.write_text(s, encoding="utf-8")
 
 # App-Symbol
 import shutil

@@ -655,7 +655,9 @@ class NodeApp extends ChangeNotifier {
         case TransportKind.bluetooth:
           final p = s.port;
           if (p == null) {
-            throw Exception(tr('Keine Node gewählt. Die Node einmal in den Bluetooth-Einstellungen des Handys koppeln (LR2021-…), dann „Suchen“.'));
+            throw Exception(Plat.isIOS
+                ? tr('Keine Node gefunden. Node einschalten, in der Nähe bleiben und „Suchen“ drücken.')
+                : tr('Keine Node gewählt. Die Node einmal in den Bluetooth-Einstellungen des Handys koppeln (LR2021-…), dann „Suchen“.'));
           }
           s.status = tr('verbinde per Bluetooth …');
           notifyListeners();

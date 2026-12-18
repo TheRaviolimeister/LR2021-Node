@@ -2,6 +2,13 @@
 
 ## 1.11.0
 
+- **iPhone: Bluetooth to the node.** The node now also offers Bluetooth Low Energy, which iPhones can use (they do
+  not allow classic serial Bluetooth). On the iPhone: Radio → Bluetooth (node) → Search, select the node, confirm the
+  pairing request once. Everything runs over this one connection like on Android: both modules, GPS and the node's
+  mailbox. Android shows nearby nodes over Bluetooth Low Energy too (marked “BLE”); classic Bluetooth stays as before.
+  Needs node software 1.6.1.
+- **iPhone app through TestFlight** (when set up for the repository): install the TestFlight app, open the invitation
+  link, install RavCom; updates then come through TestFlight. The unsigned app for AltStore/SideStore stays available.
 - **I²C devices on the node (carrier board):** Settings → I²C devices. Plug in a device, tap the plus, search, done:
   the node finds it and suggests what it is; unknown sensors can be described by hand (register, factor, unit).
   Supported: displays 128×64 (SSD1306, SSD1315, SH1106), climate sensors (BME280, BMP280, BME680/688, SHT3x, SHT4x,

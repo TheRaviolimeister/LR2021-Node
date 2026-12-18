@@ -1509,8 +1509,10 @@ class _UpdateSection extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                    tr('iPhone/iPad: Mit AltStore oder SideStore und der LR2021-Quelle kommen Updates automatisch. '
-                        'Sonst öffnet „Installieren“ die Download-Seite.'),
+                    iosTestFlight
+                        ? tr('iPhone/iPad: Updates kommen über die App TestFlight. „Installieren“ öffnet TestFlight.')
+                        : tr('iPhone/iPad: Mit AltStore oder SideStore und der LR2021-Quelle kommen Updates automatisch. '
+                            'Sonst öffnet „Installieren“ die Download-Seite.'),
                     style: TextStyle(fontSize: 12.5, color: rc.muted)),
               ),
             SwitchListTile(

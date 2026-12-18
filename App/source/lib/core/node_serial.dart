@@ -8,7 +8,8 @@ import '../i18n.dart';
 /// Eine Verbindung zur Node, über die alles läuft (Brücke auf der Node, /opt/lr2021/serialbridge.py):
 ///  * Node-Kabel (CH340 der Trägerplatine oder CP2102, 115200 Baud): die App meldet sich an der Linux-Konsole an
 ///    und startet die Brücke
-///  * Bluetooth (Android): Sammelkanal der Node, die Brücke läuft dort schon – ohne Anmeldung
+///  * Bluetooth: Sammelkanal der Node (Android, klassisch) oder Bluetooth Low Energy (iPhone und Android) – die
+///    Brücke läuft dort schon, ohne Anmeldung
 /// Rahmen:  [Kanal] [Daten] 0x00   Kanal 1 = ESP32 A, 2 = ESP32 B (COBS-Rahmen), 3 = GPS (NMEA-Zeile),
 ///          4 = Postfach (JSON-Zeile), 0x7F = Steuerung ('P' Ping, 'G'/'g' GPS, 'Q' Ende)
 class NodeSerialLink {
@@ -54,7 +55,7 @@ class NodeSerialLink {
     final k = _key(port, bluetooth);
     var l = _links[k];
     if (l == null || l._closed) {
-      final raw = bluetooth ? await BtTransport.open(port) : await openUsb(port, baud: 115200);
+      final raw = bluetooth ? await openBluetooth(port) : await openUsb(port, baud: 115200);
       l = NodeSerialLink._(port, raw, log, bluetooth);
       try {
         await l._start();

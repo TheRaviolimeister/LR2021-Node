@@ -12,15 +12,17 @@ From the latest [release](https://github.com/TheRaviolimeister/RavCom/releases/l
 | Android | `LR2021-Node-android.apk` | open it, allow installing from this source |
 | Windows | `LR2021-Node-windows-x64.zip` | unzip, start `lr2021_app.exe` |
 | Linux (x64) | `LR2021-Node-linux-x64.tar.gz` | unpack, start `lr2021_app` |
-| iPhone / iPad | `LR2021-Node-ios.ipa` | with AltStore / SideStore / Sideloadly, see below |
+| iPhone / iPad | TestFlight invitation link, or `LR2021-Node-ios.ipa` | see below |
 
 **Updates:** the app checks for a new version on start and offers it (Settings → App update). Android
 opens the installer; Windows and Linux replace the program files and restart.
 
 ### iPhone / iPad
 
-Apple only allows apps from the App Store, so the iOS app is installed with a sideloading tool and your
-own Apple ID:
+**TestFlight (easiest, when the maintainer has set it up):** install Apple's free **TestFlight** app from the
+App Store, open the RavCom invitation link on the iPhone and tap *Install*. Updates then appear in TestFlight.
+
+**Without TestFlight** the iOS app is installed with a sideloading tool and your own Apple ID:
 
 1. Install **AltStore** (https://altstore.io) or **SideStore** (https://sidestore.io) on the iPhone.
 2. In AltStore/SideStore → Sources → **+**, add the source
@@ -29,7 +31,13 @@ own Apple ID:
 
 Alternatively install `LR2021-Node-ios.ipa` from the release with Sideloadly. With a free Apple ID the
 app has to be re-signed every 7 days (AltStore/SideStore does this in the background). On iOS the app
-connects to the node over Wi-Fi (“Network (Pi)”); USB connections are not available.
+connects to the node over Bluetooth (“Bluetooth (node)”, Bluetooth Low Energy, node software 1.6.1 or newer)
+or over Wi-Fi (“Network (Pi)”); USB connections are not available.
+
+For maintainers – setting up TestFlight once: Apple Developer Program membership; in App Store Connect an app
+with the bundle ID `de.lr2021.lr2021App` and an API key (role Admin); in the GitHub repository the variable
+`APPLE_TEAM_ID` and the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (content of the `.p8` file).
+Every release then also uploads a signed build to TestFlight; give an external test group a public link.
 
 ## Connecting (Radio → ESP32 A / B → Connection)
 
@@ -38,7 +46,7 @@ connects to the node over Wi-Fi (“Network (Pi)”); USB connections are not av
 | **Network (Pi)** | phone/PC in the node's Wi-Fi: address `10.42.0.1` (USB network: `192.168.7.1`) |
 | **Node cable** | PC via USB on the node's CP2102; the app logs in to the console and connects A, B and GPS over the one cable |
 | **ESP32 USB** | a single modem directly over USB (“COM” socket) |
-| **Bluetooth (node)** | Android: pair the node once (“LR2021-xxxx”, no PIN), then everything – both modems, GPS, mailbox – runs over one Bluetooth connection; the phone's Wi-Fi and mobile data stay free |
+| **Bluetooth (node)** | Android: pair the node once (“LR2021-xxxx”, no PIN), then everything – both modems, GPS, mailbox – runs over one Bluetooth connection; the phone's Wi-Fi and mobile data stay free. iPhone (and Android, entries marked “BLE”): Bluetooth Low Energy – Search, select the node, confirm the pairing request once |
 | **Demo** | simulated modem for trying things out |
 
 **Web app:** the node can also serve this app as a web page (Settings → Connection → “Web app on the node”, or

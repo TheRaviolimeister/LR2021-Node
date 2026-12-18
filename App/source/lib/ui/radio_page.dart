@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../core/modem.dart';
+import '../core/plat.dart';
 import '../core/transport.dart';
 import '../mesh/meshtastic.dart';
 import '../state/app.dart';
@@ -178,7 +179,11 @@ class _ConnectBox extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              tr('Die Node einmal in den Bluetooth-Einstellungen des Handys koppeln („LR2021-…“, ohne PIN), dann hier auswählen. Über die eine Verbindung laufen ESP32 A und B, das GPS und das Postfach der Node – WLAN und mobile Daten des Handys bleiben frei.'),
+              Plat.isIOS
+                  ? tr('Node einschalten, „Suchen“ drücken und die Node („RavCom-…“) auswählen. Beim ersten Verbinden fragt das iPhone, ob es koppeln soll – bestätigen. Über die eine Verbindung laufen ESP32 A und B, das GPS und das Postfach der Node – WLAN und mobile Daten des Handys bleiben frei.')
+                  : tr('Die Node einmal in den Bluetooth-Einstellungen des Handys koppeln („LR2021-…“, ohne PIN), dann hier auswählen. Über die eine Verbindung laufen ESP32 A und B, das GPS und das Postfach der Node – WLAN und mobile Daten des Handys bleiben frei.') +
+                      ' ' +
+                      tr('Einträge mit „BLE“ sind Nodes in der Nähe über Bluetooth Low Energy (ab Node 1.6.1, ohne vorheriges Koppeln).'),
               style: TextStyle(color: rc.muted, fontSize: 12.5),
             ),
           ),

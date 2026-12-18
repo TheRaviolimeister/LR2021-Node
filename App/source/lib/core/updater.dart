@@ -18,6 +18,9 @@ const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.10.1')
 /// GitHub-Repository mit den Releases (beim Bauen per --dart-define=UPDATE_REPO=besitzer/name gesetzt).
 const updateRepo = String.fromEnvironment('UPDATE_REPO', defaultValue: 'TheRaviolimeister/RavCom');
 
+/// iOS-App aus TestFlight (beim Bauen gesetzt): Updates kommen über die TestFlight-App.
+const bool iosTestFlight = String.fromEnvironment('IOS_CHANNEL') == 'testflight';
+
 class UpdateInfo {
   final String version, notes, assetName, assetUrl, pageUrl;
   final int size;
@@ -238,7 +241,12 @@ class Updater extends ChangeNotifier {
     final u = available;
     if (u == null) return tr('Kein Update verfügbar.');
     if (Plat.isIOS) {
-      // iOS erlaubt keine Installation aus der App heraus: Release-Seite öffnen (AltStore/SideStore installiert)
+      // iOS erlaubt keine Installation aus der App heraus: TestFlight öffnen (Build aus TestFlight) oder die
+      // Release-Seite (AltStore/SideStore installiert)
+      if (iosTestFlight) {
+        final ok = await launchUrl(Uri.parse('itms-beta://'), mode: LaunchMode.externalApplication);
+        return ok ? null : tr('TestFlight konnte nicht geöffnet werden.');
+      }
       final ok = await launchUrl(Uri.parse(u.pageUrl), mode: LaunchMode.externalApplication);
       return ok ? null : tr('Seite konnte nicht geöffnet werden: {0}', [u.pageUrl]);
     }

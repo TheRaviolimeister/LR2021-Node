@@ -1,0 +1,69 @@
+name: iOS test
+
+# Runs the app on an iPhone simulator: all pages in demo mode and the Bluetooth search.
+# Screenshots of every page and the log are kept as an artifact of the run.
+on:
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.47.9'
+
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: App/source
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Prepare iOS project
+        run: |
+          flutter create --platforms=ios --project-name lr2021_app --org de.lr2021 . > /dev/null
+          python3 tools/patch_platforms.py
+          flutter pub get
+          flutter build ios --config-only --debug --simulator || true
+          python3 tools/patch_platforms.py
+          grep -h "IPHONEOS_DEPLOYMENT_TARGET" ios/Runner.xcodeproj/project.pbxproj | sort -u
+          [ -f ios/Podfile ] && grep -n "platform :ios" ios/Podfile || true
+      - name: Start simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          c = [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          xcrun simctl list devices available | grep "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Run app test with screenshots
+        run: |
+          mkdir -p shots
+          set +e
+          flutter test integration_test -d "$UDID" --reporter expanded > test.log 2>&1 &
+          PID=$!
+          until grep -q "PAGE start" test.log || ! kill -0 $PID 2> /dev/null; do sleep 2; done
+          xcrun simctl privacy "$UDID" grant all de.lr2021.lr2021App > /dev/null 2>&1
+          i=0
+          while kill -0 $PID 2> /dev/null; do
+            i=$((i+1))
+            page=$(grep -o "PAGE .*" test.log | tail -1 | cut -c6- | tr -c 'A-Za-z0-9\n' '_')
+            xcrun simctl io "$UDID" screenshot "shots/$(printf %03d $i)_${page}.png" > /dev/null 2>&1
+            sleep 2
+          done
+          wait $PID
+          rc=$?
+          cat test.log
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator
+          path: |
+            App/source/shots
+            App/source/test.log

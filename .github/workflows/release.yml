@@ -183,6 +183,8 @@ jobs:
           flutter create --platforms=ios --project-name lr2021_app --org de.lr2021 . > /dev/null
           python3 tools/patch_platforms.py
           flutter pub get
+          flutter build ios --config-only --release --no-codesign || true
+          python3 tools/patch_platforms.py
       - name: Build (unsigned, for AltStore/SideStore/Sideloadly)
         run: >
           flutter build ios --release --no-codesign
@@ -198,6 +200,64 @@ jobs:
         with:
           name: ios
           path: LR2021-Node-ios.ipa
+
+  # TestFlight: signed build, uploaded to App Store Connect. Runs only when the Apple account is set up:
+  # repository variable APPLE_TEAM_ID and secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (App Store Connect API key).
+  # Not needed for the release (the unsigned IPA above stays the AltStore/SideStore build).
+  testflight:
+    needs: [version, test]
+    if: ${{ vars.APPLE_TEAM_ID != '' }}
+    runs-on: macos-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: App/source
+    env:
+      TEAM: ${{ vars.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Prepare
+        run: |
+          flutter create --platforms=ios --project-name lr2021_app --org de.lr2021 . > /dev/null
+          python3 tools/patch_platforms.py
+          flutter pub get
+          flutter build ios --config-only --release --no-codesign || true
+          python3 tools/patch_platforms.py
+          flutter build ios --config-only --release \
+            --build-name ${{ needs.version.outputs.v }} --build-number ${{ github.run_number }} \
+            --dart-define=APP_VERSION=${{ needs.version.outputs.v }} \
+            --dart-define=UPDATE_REPO=${{ github.repository }} \
+            --dart-define=IOS_CHANNEL=testflight
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+      - name: Archive and upload to TestFlight
+        run: |
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8
+            -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          xcodebuild -quiet -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Automatic $AUTH archive
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" $AUTH
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
 
   firmware:
     runs-on: ubuntu-latest

@@ -40,9 +40,13 @@ import nodelang
 from nodeclock import CLOCK, mono  # noqa: E402
 from postbox import Mailbox  # noqa: E402
 from serialbridge import run_bridge  # noqa: E402
+try:
+    import blelink  # noqa: E402  (Bluetooth Low Energy, braucht vendor/dbus_fast)
+except Exception:  # pragma: no cover
+    blelink = None
 import webapp  # noqa: E402
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 CONF_PATH = "/etc/lr2021/node.json"
 STATE_DIR = "/var/lib/lr2021"
 INSTALL_DIR = "/opt/lr2021"
@@ -78,6 +82,8 @@ DEFAULTS = {
     "bluetooth": True,
     "bt_channels": {"A": 1, "B": 2, "GPS": 3},
     "bt_mux_channel": 5,             # alles über eine Bluetooth-Verbindung (für die App)
+    "ble": True,                     # dasselbe über Bluetooth Low Energy (iPhone; Android geht auch)
+    "ble_encrypt": True,             # BLE nur verschlüsselt (= gekoppelt), wie die Bluetooth-Kopplung
     "tcp_port_box": 2024,            # Steuerkanal des Postfachs
     "mailbox": {},                   # Einstellungen des Postfachs (setzt die App)
 }
@@ -829,7 +835,7 @@ class Web(http.server.BaseHTTPRequestHandler):
 
     # ---- Hilfen
     def _json(self, obj, code=200):
-        body = json.dumps(nodelang.tr_fields(obj, ("meldung", "fehler", "ausgabe", "bluetooth", "letzte_aktion")),
+        body = json.dumps(nodelang.tr_fields(obj, ("meldung", "fehler", "ausgabe", "bluetooth", "bluetooth_le", "letzte_aktion")),
                           ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1130,6 +1136,7 @@ class App:
                      "heim_wlan": self.cfg["wlan_client_ssid"]},
             "usb": {"adresse": self.cfg["usb_ip"]},
             "bluetooth": self.bt.state,
+            "bluetooth_le": blelink.state if blelink else "fehlt",
             "postfach": self.box.status() if self.box else None,
             "meshtastic_api": self.api.status() if getattr(self, "api", None) else None,
             "web_app": {"an": self.webapp_on(), "installiert": webapp.installed(), "pfad": "/app/"},
@@ -1397,6 +1404,8 @@ class App:
                 threading.Thread(target=bt_frontend, args=(self.hub, target, int(ch)), daemon=True).start()
             if self.cfg["bt_mux_channel"]:
                 threading.Thread(target=bt_mux_frontend, args=(int(self.cfg["bt_mux_channel"]),), daemon=True).start()
+            if self.cfg.get("ble", True) and blelink:
+                blelink.start(self.name, run_bridge, bool(self.cfg.get("ble_encrypt", True)))
         threading.Thread(target=self.auto_esp_update, daemon=True).start()
         if shutil.which("nmcli"):
             threading.Thread(target=self.start_wlan, daemon=True).start()

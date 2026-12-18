@@ -17,6 +17,7 @@ dependencies:
   flutter_libserialport: ^0.6.0
   usb_serial: ^0.5.2
   flutter_classic_bluetooth: ^1.7.3
+  universal_ble: ^3.5.1
   sensors_plus: ^6.1.0
   crypto: ^3.0.3
   file_picker: ^8.1.2
@@ -32,6 +33,8 @@ dependencies:
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^4.0.0
 

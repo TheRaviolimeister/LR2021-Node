@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_classic_bluetooth/flutter_classic_bluetooth.dart';
 import 'package:usb_serial/usb_serial.dart';
 import '../i18n.dart';
+import 'ble_transport.dart';
 import 'desktop_serial_stub.dart' if (dart.library.ffi) 'desktop_serial.dart';
 import 'netsock.dart';
 import 'plat.dart';
@@ -18,11 +19,11 @@ abstract class Transport {
 
 enum TransportKind { node, network, usb, demo, bluetooth }
 
-/// Verbindungsarten, die auf diesem System möglich sind (iOS hat keinen USB-Seriell-Zugriff,
-/// Bluetooth zur Node gibt es nur auf Android – iOS erlaubt serielles Bluetooth nur für MFi-Zubehör).
+/// Verbindungsarten, die auf diesem System möglich sind (iOS hat keinen USB-Seriell-Zugriff; Bluetooth zur Node
+/// läuft dort über Bluetooth Low Energy, denn iOS erlaubt serielles Bluetooth nur für MFi-Zubehör).
 List<TransportKind> get availableTransportKinds {
   if (Plat.web) return const [TransportKind.network, TransportKind.demo];
-  if (Plat.isIOS) return const [TransportKind.network, TransportKind.demo];
+  if (Plat.isIOS) return const [TransportKind.bluetooth, TransportKind.network, TransportKind.demo];
   if (Plat.isAndroid) {
     return const [TransportKind.bluetooth, TransportKind.network, TransportKind.node, TransportKind.usb, TransportKind.demo];
   }
@@ -71,8 +72,10 @@ Future<void> _askBtPermissions() async {
   }
 }
 
-/// Gekoppelte Bluetooth-Geräte; Nodes („LR2021-…“) zuerst.
+/// Bluetooth-Nodes: Android = gekoppelte Geräte (klassisch, Nodes „LR2021-…“/„RavCom-…“ zuerst) und Nodes in der Nähe
+/// per Bluetooth Low Energy; iPhone = nur Bluetooth Low Energy.
 Future<List<PortChoice>> listBtNodes() async {
+  if (Plat.isIOS) return scanBleNodes();
   if (!Plat.isAndroid) return const [];
   await ensureBtPermissions();
   final devs = await FlutterClassicBluetooth().getPairedDevices();
@@ -81,7 +84,21 @@ Future<List<PortChoice>> listBtNodes() async {
       PortChoice(d.address, '${d.displayName}  ·  ${d.address}', cp210x: d.displayName.toUpperCase().startsWith('LR2021') || d.displayName.toUpperCase().startsWith('RAVCOM')),
   ];
   out.sort((a, b) => (b.cp210x ? 1 : 0) - (a.cp210x ? 1 : 0));
+  try {
+    out.addAll(await scanBleNodes(time: const Duration(seconds: 3)));
+  } catch (_) {
+    // BLE-Suche ist auf Android nur eine Ergänzung – klassische Geräte trotzdem anzeigen
+  }
   return out;
+}
+
+/// Bluetooth zur Node öffnen: klassisch (SPP, Android) oder Low Energy (Kennung „ble:…“).
+Future<Transport> openBluetooth(PortChoice dev) async {
+  if (isBlePort(dev)) {
+    if (Plat.isAndroid) await ensureBtPermissions();
+    return BleTransport.open(dev);
+  }
+  return BtTransport.open(dev);
 }
 
 /// Serielle Bluetooth-Verbindung (SPP). Die Node meldet dort ihren Sammelkanal an.

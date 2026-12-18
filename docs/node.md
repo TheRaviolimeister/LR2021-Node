@@ -20,6 +20,7 @@ two radio modems, the GPS, Wi-Fi, Bluetooth and USB and makes everything availab
 | Home Wi-Fi | via mDNS `lr2021-xxxx.local` | enter it in the web interface |
 | USB-C to a PC (data cable) | `192.168.7.1` | network + serial console |
 | Bluetooth | `RavCom-xxxx`, no PIN | the app (Android) connects to the serial port profile (SPP): everything over one connection |
+| Bluetooth Low Energy | service `52415643-0000-4c52-8021-4e4f44450000` | the app (iPhone, Android) – the same bridge over BLE: write to `…0001…`, notifications from `…0002…`; writing needs pairing |
 | CP2102 (serial console) | COM port, 115200 | login console; the app uses it as “node cable” |
 
 ## Services and ports
@@ -39,7 +40,9 @@ Over the serial console the app starts `/opt/lr2021/serialbridge.py`. After that
 and the mailbox run over this one cable (frames `[channel][data]0x00`, channel 1 = A, 2 = B, 3 = GPS,
 4 = mailbox, 0x7F = control). Bluetooth RFCOMM channel 5 runs the same bridge without a login; it is
 the one registered as serial port (SPP), so phones end up there. Channels 1/2/3 (A, B, GPS on their
-own) can still be reached by number.
+own) can still be reached by number. Bluetooth Low Energy (`blelink.py`, for iPhones) carries the same
+byte stream: the app writes it in pieces of up to MTU−3 bytes, the node answers with notifications; one
+app at a time.
 
 ## Mailbox (the node works without the phone)
 

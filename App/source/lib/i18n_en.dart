@@ -849,6 +849,22 @@ const Map<String, String> enTexts = {
   'Die Node einmal in den Bluetooth-Einstellungen des Handys koppeln („LR2021-…“, ohne PIN), dann hier auswählen. Über die eine Verbindung laufen ESP32 A und B, das GPS und das Postfach der Node – WLAN und mobile Daten des Handys bleiben frei.':
       'Pair the node once in the phone\'s Bluetooth settings (“LR2021-…”, no PIN), then select it here. ESP32 A and B, the GPS and the node\'s mailbox all run over this one connection – the phone\'s Wi-Fi and mobile data stay free.',
   'Frequenzsuche läuft …': 'Frequency scan running …',
+  // Bluetooth Low Energy (iPhone und Android)
+  'TestFlight konnte nicht geöffnet werden.': 'TestFlight could not be opened.',
+  'iPhone/iPad: Updates kommen über die App TestFlight. „Installieren“ öffnet TestFlight.':
+      'iPhone/iPad: updates come through the TestFlight app. “Install” opens TestFlight.',
+  'Node einschalten, „Suchen“ drücken und die Node („RavCom-…“) auswählen. Beim ersten Verbinden fragt das iPhone, ob es koppeln soll – bestätigen. Über die eine Verbindung laufen ESP32 A und B, das GPS und das Postfach der Node – WLAN und mobile Daten des Handys bleiben frei.':
+      'Switch the node on, tap “Search” and select the node (“RavCom-…”). On the first connection the iPhone asks whether to pair – confirm it. ESP32 A and B, the GPS and the node\'s mailbox all run over this one connection – the phone\'s Wi-Fi and mobile data stay free.',
+  'Einträge mit „BLE“ sind Nodes in der Nähe über Bluetooth Low Energy (ab Node 1.6.1, ohne vorheriges Koppeln).':
+      'Entries marked “BLE” are nearby nodes over Bluetooth Low Energy (node 1.6.1 or newer, no pairing beforehand).',
+  'Keine Node gefunden. Node einschalten, in der Nähe bleiben und „Suchen“ drücken.':
+      'No node found. Switch the node on, stay close to it and tap “Search”.',
+  'Bluetooth ist am Handy ausgeschaltet.': 'Bluetooth is switched off on the phone.',
+  'RavCom darf Bluetooth nicht benutzen – bitte in den Einstellungen des Handys erlauben.':
+      'RavCom may not use Bluetooth – please allow it in the phone\'s settings.',
+  'Bluetooth-Verbindung zur Node fehlgeschlagen: {0}': 'Bluetooth connection to the node failed: {0}',
+  'Das Gerät hat keinen RavCom-Dienst. Läuft auf der Node lr2021d 1.6.1 oder neuer?':
+      'The device has no RavCom service. Is lr2021d 1.6.1 or newer running on the node?',
   'Ruhigste Frequenz suchen': 'Find the quietest frequency',
   'Postfach der Node verbunden – sie empfängt und sendet auch ohne Handy':
       'Node mailbox connected – it receives and sends without the phone too',
