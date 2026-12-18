@@ -44,11 +44,14 @@ jobs:
       - name: Run app test with screenshots
         run: |
           mkdir -p shots
+          # permissions must be set before the app starts (changing them later terminates the app)
+          for p in location location-always photos camera microphone motion; do
+            xcrun simctl privacy "$UDID" grant $p de.lr2021.lr2021App > /dev/null 2>&1 || true
+          done
           set +e
           flutter test integration_test -d "$UDID" --reporter expanded > test.log 2>&1 &
           PID=$!
           until grep -q "PAGE start" test.log || ! kill -0 $PID 2> /dev/null; do sleep 2; done
-          xcrun simctl privacy "$UDID" grant all de.lr2021.lr2021App > /dev/null 2>&1
           i=0
           while kill -0 $PID 2> /dev/null; do
             i=$((i+1))
